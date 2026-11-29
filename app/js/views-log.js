@@ -21,7 +21,7 @@ const FIELD = {
   po_no: 'Số PO', note: 'Ghi chú', title: 'Diễn giải', site_id: 'Dự án', material_id: 'Vật tư', role: 'Quyền', active: 'Đang dùng', full_name: 'Họ tên',
   phone: 'SĐT', email: 'Email', name: 'Tên', code: 'Mã', address: 'Địa chỉ', manager: 'Chỉ huy trưởng', is_workshop: 'Là xưởng', condition: 'Tình trạng',
   location_detail: 'Vị trí', min_qty: 'Tồn tối thiểu', delivery_place: 'Nơi nhận', receiver_name: 'Người nhận', receiver_phone: 'SĐT người nhận',
-  category: 'Hạng mục', alloc: 'Dùng cho dự án', revision: 'Lần sửa', reject_reason: 'Lý do', cancel_reason: 'Lý do huỷ', approved_by: 'Người duyệt',
+  category: 'Hạng mục', alloc: 'Dùng cho dự án', revision: 'Lần sửa', reject_reason: 'Lý do', cancel_reason: 'Lý do huỷ', approved_by: 'Người duyệt', approved_via: 'Kênh duyệt',
   approved_at: 'Lúc duyệt', confirmed_by: 'Người xác nhận', confirmed_at: 'Lúc xác nhận', received_date: 'Ngày nhận', receipt_issues: 'Vấn đề khi nhận',
   receipt_note: 'Ghi chú nhận', resolution: 'Cách xử lý', resolution_note: 'Ghi chú xử lý', serial: 'Seri / biển số', serials: 'Seri', unit_price: 'Đơn giá',
   purchasing_note: 'Ghi chú thu mua', handled_by: 'Người xử lý', file_name: 'Tên tệp', batch_no: 'Đợt', line_no: 'Dòng', image_path: 'Ảnh',

@@ -86,7 +86,7 @@ export const S = {
   outbox: LS.get(KEY.outbox, []),
   draft: null, draftImages: [],
   tab: LS.get(KEY.tab, 'info'), khoTab: 'stock',
-  filters: { q: '', site: '', status: '', from: '', to: '', mine: false, late: false, kpi: '' },
+  filters: { q: '', site: '', status: '', from: '', to: '', mine: false, late: false, kpi: '', cat: '', req: '', buy: false, bot: false, sort: 'created', dir: -1 },
   sfilters: { q: '', group: '', sub: '', thk: '', kind: '', fam: '', loc: '', cond: '', has: true, low: false, out: false, sort: 'code', dir: 1 },
   afilters: { q: '', group: '', loc: '', cond: '' },
   pfilters: { status: '' },

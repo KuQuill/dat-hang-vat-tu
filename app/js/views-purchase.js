@@ -36,23 +36,41 @@ function renderBuy() {
   const box = $('#buy-box'); if (!box) return;
   const list = buyCandidates();
   for (const id of [...S.buySel]) if (!list.some(x => x.d.id === id)) S.buySel.delete(id);
-  const groups = new Map();
-  for (const x of list) { if (!groups.has(x.m.id)) groups.set(x.m.id, []); groups.get(x.m.id).push(x); }
+  // Gom theo dự án (công trường của PR) → trong mỗi dự án gom theo vật tư
+  const bySite = new Map();
+  for (const x of list) {
+    const sid = x.pr.site_id || '';
+    if (!bySite.has(sid)) bySite.set(sid, new Map());
+    const g = bySite.get(sid); if (!g.has(x.m.id)) g.set(x.m.id, []); g.get(x.m.id).push(x);
+  }
+  const siteKey = sid => { const s = siteById(sid) || {}; return s.code || '~'; };
+  const sites = [...bySite.keys()].sort((a, b) => siteKey(a).localeCompare(siteKey(b)));
+  const chk = arr => arr.every(x => S.buySel.has(x.d.id));
   const sel = list.filter(x => S.buySel.has(x.d.id));
-  box.innerHTML = `<div class="toolbar mb"><div><h3>🛒 Vật tư cần mua mới <span class="badge b-amber">${list.length} đợt</span></h3>
-      <div class="small muted">Phần kho tổng không đủ khi duyệt PR. Tích chọn rồi bấm <b>Lập đề xuất</b> — các đợt cùng vật tư được gộp thành 1 dòng để Thu mua mua một lần.</div></div>
-      <span class="spacer"></span><button class="btn primary" data-act="pp-create" ${sel.length ? '' : 'disabled'}>Lập đề xuất mua (${sel.length})</button></div>
+  const selSites = new Set(sel.map(x => x.pr.site_id));
+  box.innerHTML = `<div class="toolbar mb"><div><h3>🛒 Vật tư cần mua mới <span class="badge b-amber">${list.length} đợt · ${sites.length} dự án</span></h3>
+      <div class="small muted">Phần kho tổng không đủ khi duyệt PR, gom theo dự án. Tích chọn (cả dự án, một vật tư hoặc từng đợt) rồi bấm <b>Lập đề xuất</b> — các đợt cùng vật tư được gộp thành 1 dòng để Thu mua mua một lần.</div></div>
+      <span class="spacer"></span><button class="btn primary" data-act="pp-create" ${sel.length ? '' : 'disabled'}>Lập đề xuất mua (${sel.length}${selSites.size > 1 ? ` · ${selSites.size} dự án` : ''})</button></div>
     ${list.length ? `<div class="table-wrap"><table class="buy-table">
-      <thead><tr><th><input type="checkbox" data-buyall ${list.length && list.every(x => S.buySel.has(x.d.id)) ? 'checked' : ''} aria-label="Chọn tất cả"></th><th>Vật tư</th><th>PR / công trường</th><th class="right">SL cần mua</th><th>Ngày cần</th><th>Kho tổng hiện trống</th></tr></thead>
-      <tbody>${[...groups.values()].map(arr => { const m = arr[0].m; const total = round6(arr.reduce((s, x) => s + Number(x.d.qty), 0)); const free = khoFree(m.id);
-        return `<tr class="item-row"><td><input type="checkbox" data-buygrp="${m.id}" ${arr.every(x => S.buySel.has(x.d.id)) ? 'checked' : ''} aria-label="Chọn cả nhóm"></td>
-          <td colspan="2"><span class="mono">${esc(m.code)}</span> <b>${esc(m.name)}</b> <span class="small muted">${esc(m.spec || '')}</span></td>
-          <td class="right"><b>${fmtN(total)}</b> ${esc(m.unit)}</td><td></td>
-          <td class="small">${free > 0 ? `<span class="ok-text">${fmtN(free)} ${esc(m.unit)} — có thể đổi đợt sang “Kho tổng”</span>` : '<span class="muted">0</span>'}</td></tr>` +
-          arr.map(x => `<tr class="batch"><td><input type="checkbox" data-buy="${x.d.id}" ${S.buySel.has(x.d.id) ? 'checked' : ''} aria-label="Chọn"></td>
-            <td class="bl">↳ dòng ${x.it.line_no} · đợt ${x.d.batch_no}</td>
-            <td><button class="linkbtn mono" data-act="goto-pr" data-id="${x.pr.id}">${esc(x.pr.pr_no)}</button> · ${esc((siteById(x.pr.site_id) || {}).code || '')} <span class="small muted">${esc(x.pr.title)}</span></td>
-            <td class="right">${fmtN(x.d.qty)} ${esc(x.it.unit)}</td><td class="nowrap ${x.pr.need_date < todayISO() ? 'late-text' : ''}">${esc(fmtD(x.pr.need_date))}</td><td></td></tr>`).join(''); }).join('')}
+      <thead><tr><th><input type="checkbox" data-buyall ${chk(list) ? 'checked' : ''} aria-label="Chọn tất cả"></th><th>Dự án / vật tư</th><th>PR</th><th class="right">SL cần mua</th><th>Ngày cần</th><th>Kho tổng hiện trống</th></tr></thead>
+      <tbody>${sites.map(sid => {
+        const s = siteById(sid) || {}; const g = bySite.get(sid); const all = [...g.values()].flat();
+        const prs = new Set(all.map(x => x.pr.id)); const late = all.some(x => x.pr.need_date && x.pr.need_date < todayISO());
+        const head = `<tr class="site-row"><td><input type="checkbox" data-buysite="${esc(sid)}" ${chk(all) ? 'checked' : ''} aria-label="Chọn cả dự án ${esc(s.code || '')}"></td>
+          <td colspan="5"><b>🏗 ${esc(s.code || '?')}</b> ${esc(s.name || '')}${s.is_workshop ? ' <span class="badge b-violet">🏭 Xưởng</span>' : ''}
+            <span class="small muted"> · ${g.size} vật tư · ${all.length} đợt · ${prs.size} PR</span>${late ? ' <span class="small late-text">· có PR quá ngày cần</span>' : ''}</td></tr>`;
+        return head + [...g.values()].sort((a, b) => a[0].m.code.localeCompare(b[0].m.code)).map(arr => {
+          const m = arr[0].m; const total = round6(arr.reduce((t, x) => t + Number(x.d.qty), 0)); const free = khoFree(m.id);
+          return `<tr class="item-row"><td><input type="checkbox" data-buygrp="${esc(sid)}|${m.id}" ${chk(arr) ? 'checked' : ''} aria-label="Chọn vật tư này"></td>
+            <td colspan="2" class="bl"><span class="mono">${esc(m.code)}</span> <b>${esc(m.name)}</b> <span class="small muted">${esc(m.spec || '')}</span></td>
+            <td class="right"><b>${fmtN(total)}</b> ${esc(m.unit)}</td><td></td>
+            <td class="small">${free > 0 ? `<span class="ok-text">${fmtN(free)} ${esc(m.unit)} — có thể đổi đợt sang “Kho tổng”</span>` : '<span class="muted">0</span>'}</td></tr>` +
+            arr.map(x => `<tr class="batch"><td><input type="checkbox" data-buy="${x.d.id}" ${S.buySel.has(x.d.id) ? 'checked' : ''} aria-label="Chọn"></td>
+              <td class="bl2">↳ dòng ${x.it.line_no} · đợt ${x.d.batch_no}</td>
+              <td><button class="linkbtn mono" data-act="goto-pr" data-id="${x.pr.id}">${esc(x.pr.pr_no)}</button> <span class="small muted">${esc(x.pr.title)}</span></td>
+              <td class="right">${fmtN(x.d.qty)} ${esc(x.it.unit)}</td><td class="nowrap ${x.pr.need_date < todayISO() ? 'late-text' : ''}">${esc(fmtD(x.pr.need_date))}</td><td></td></tr>`).join('');
+        }).join('');
+      }).join('')}
       </tbody></table></div>` : '<div class="empty small">Không có vật tư nào cần mua. 👍</div>'}`;
 }
 
@@ -114,7 +132,8 @@ function exportPP(props) {
 INPUTS.push(e => {
   const t = e.target;
   if (t.dataset.buy) { t.checked ? S.buySel.add(t.dataset.buy) : S.buySel.delete(t.dataset.buy); renderBuy(); return true; }
-  if (t.dataset.buygrp) { for (const x of buyCandidates().filter(x => x.m.id === t.dataset.buygrp)) t.checked ? S.buySel.add(x.d.id) : S.buySel.delete(x.d.id); renderBuy(); return true; }
+  if (t.dataset.buygrp) { const [sid, mid] = t.dataset.buygrp.split('|'); for (const x of buyCandidates().filter(x => x.m.id === mid && (x.pr.site_id || '') === sid)) t.checked ? S.buySel.add(x.d.id) : S.buySel.delete(x.d.id); renderBuy(); return true; }
+  if ('buysite' in t.dataset) { for (const x of buyCandidates().filter(x => (x.pr.site_id || '') === t.dataset.buysite)) t.checked ? S.buySel.add(x.d.id) : S.buySel.delete(x.d.id); renderBuy(); return true; }
   if ('buyall' in t.dataset) { for (const x of buyCandidates()) t.checked ? S.buySel.add(x.d.id) : S.buySel.delete(x.d.id); renderBuy(); return true; }
   if (t.dataset.pfilter) { S.pfilters[t.dataset.pfilter] = t.value; renderProposals(); return true; }
   return false;

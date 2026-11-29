@@ -72,6 +72,17 @@ Phòng vật tư chuyển đợt sang "Đang giao" ──► Công trường b�
 - Hàng giao và nhập kho về xưởng như PR thường. Ở Theo dõi, PR xưởng có nhãn **🏭 Cho SSD, TTN**; lọc theo dự án SSD sẽ thấy cả PR của xưởng có phần cho SSD;
   file Excel xuất ra có cột *Dùng cho dự án*; phiếu PDF có cột chia và dòng tổng hợp các dự án.
 
+### Bảng theo dõi PR: lọc & sắp xếp
+- Lọc theo công trường, trạng thái, ngày tạo, **hạng mục thi công**, **người đặt**, đơn của tôi, trễ hạn, **có dòng cần mua** (phòng vật tư), **bot Meko AI duyệt thay**.
+- **Xếp theo** ngày tạo / ngày cần / ngày về dự kiến / cập nhật gần nhất / số PR / công trường / người đặt / trạng thái / tiến độ nhận hàng — chọn ở ô *Xếp theo* hoặc bấm tiêu đề cột; nút ▼/▲ đổi chiều. File Excel xuất theo đúng thứ tự đang xem.
+
+### Duyệt qua bot Meko AI
+- Người duyệt gõ **Approve** trong nhóm nội bộ → bot gọi `app.approve_pr(<id người duyệt>, <số PR>, true, null, 'bot')` từ phía máy chủ.
+- Cột `purchase_requests.approved_via` = `web` | `bot`. PR do bot duyệt hiện nhãn **🤖 Bot Meko AI duyệt thay <tên>** ở chi tiết PR; nhật ký ghi thêm dòng *Kênh duyệt*. Duyệt trên web luôn ghi `web`.
+
+### Đề xuất mua: gom theo dự án
+Danh sách *Vật tư cần mua mới* gom theo **dự án** → trong mỗi dự án gom theo vật tư → từng đợt. Tích cả dự án, một vật tư hoặc từng đợt rồi bấm *Lập đề xuất mua*; khi lập đề xuất, các đợt cùng vật tư vẫn gộp thành 1 dòng.
+
 ### Xuất PDF để ký
 Ở màn hình Theo dõi (hoặc ngay sau khi gửi PR) bấm **⬇ Xuất PDF** → tải file `SỐ-PR.pdf`: phiếu đề nghị cấp vật tư A4 gồm thông tin PR, bảng vật tư và 2 ô ký (Người đặt hàng · Chỉ huy trưởng) để ký và gửi lên nhóm.
 
@@ -125,7 +136,7 @@ Phòng vật tư thêm nhóm / nhóm con trong *Kho & tài sản → 🗂 Nhóm 
 ## Bước 1 — Tạo Supabase
 
 1. https://supabase.com → **New project** → Region **Southeast Asia (Singapore)**.
-2. **SQL Editor** → chạy lần lượt `001_init.sql`, `002_pr_code_recall_sites.sql`, `003_work_categories_receiver.sql`, `004_roles_manager.sql`, `005_workshop_alloc.sql`, `006_audit_log.sql`, `007_delete_site_category.sql`, `008_english_names.sql`, `009_material_attrs.sql`, `010_import_new_codes.sql` (thư mục `supabase/migrations/`).
+2. **SQL Editor** → chạy lần lượt `001_init.sql`, `002_pr_code_recall_sites.sql`, `003_work_categories_receiver.sql`, `004_roles_manager.sql`, `005_workshop_alloc.sql`, `006_audit_log.sql`, `007_delete_site_category.sql`, `008_english_names.sql`, `009_material_attrs.sql`, `010_import_new_codes.sql`, `011_approved_via.sql` (thư mục `supabase/migrations/`).
 3. Thêm công trường:
    ```sql
    insert into public.sites (code, name, address, manager) values

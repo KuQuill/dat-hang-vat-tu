@@ -57,6 +57,10 @@ function applyFilters(list) {
     if (f.to && p.created_date > f.to) return false;
     if (f.mine && p.requested_by !== S.user.id && !(S.profile.site_id && (p.site_id === S.profile.site_id || p.allocIds.has(S.profile.site_id)))) return false;
     if (f.late && !p.late) return false;
+    if (f.cat && p.category !== f.cat) return false;
+    if (f.req && p.requested_by !== f.req) return false;
+    if (f.buy && !p.buy) return false;
+    if (f.bot && p.approved_via !== 'bot') return false;
     if (f.kpi === 'pending' && p.status !== 'cho_duyet') return false;
     if (f.kpi === 'receive' && !p.toReceive) return false;
     if (f.kpi === 'issue' && p.status !== 'co_van_de') return false;
@@ -70,6 +74,44 @@ function applyFilters(list) {
   });
 }
 
+/* ---------- Sắp xếp ---------- */
+const PR_SORTS = [['created', 'Ngày tạo'], ['need', 'Ngày cần'], ['eta', 'Ngày về dự kiến'], ['updated', 'Cập nhật gần nhất'], ['pr', 'Số PR'], ['site', 'Công trường'],
+  ['req', 'Người đặt'], ['status', 'Trạng thái'], ['progress', 'Tiến độ nhận hàng']];
+const ST_ORDER = Object.keys(PR_ST);
+const natCmp = (a, b) => String(a).localeCompare(String(b), 'vi', { numeric: true, sensitivity: 'base' });
+function prSortVal(p, k) {
+  switch (k) {
+    case 'created': return p.created_at || '';
+    case 'need': return p.need_date || null;
+    case 'eta': return p.eta_min || null;
+    case 'updated': return p.updated_at || '';
+    case 'pr': return p.pr_no || '';
+    case 'site': return p.site_code || '';
+    case 'req': return p.requester || '';
+    case 'status': return ST_ORDER.indexOf(p.status);
+    case 'progress': return p.total ? p.done / p.total : 0;
+  }
+  return '';
+}
+function sortPRs(list) {
+  const k = S.filters.sort || 'created', dir = S.filters.dir || -1;
+  return list.slice().sort((a, b) => {
+    const x = prSortVal(a, k), y = prSortVal(b, k);
+    if (x == null && y == null) return 0;
+    if (x == null) return 1; if (y == null) return -1;   // ô trống luôn xuống cuối
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : natCmp(x, y);
+    return (c * dir) || (b.created_at || '').localeCompare(a.created_at || '');
+  });
+}
+function requesterOptions(sel) {
+  const ids = [...new Set(S.prs.map(p => p.requested_by).filter(Boolean))];
+  const opts = ids.map(id => [id, profName(id)]).sort((a, b) => natCmp(a[1], b[1]));
+  return `<option value="">Tất cả người đặt</option>${opts.map(([id, n]) => `<option value="${esc(id)}" ${sel === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}`;
+}
+function catFilterOptions(sel) {
+  return `<option value="">Tất cả hạng mục</option>${(S.workCats || []).map(g => `<option value="${esc(g.code)}" ${sel === g.code ? 'selected' : ''}>${esc(g.code)} — ${esc(g.name)}</option>`).join('')}`;
+}
+
 VIEWS.track = {
   title: 'Theo dõi & nhận hàng',
   html() {
@@ -81,9 +123,20 @@ VIEWS.track = {
         <select data-filter="status"><option value="">Tất cả trạng thái</option>${Object.entries(PR_ST).map(([k, [l]]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <input type="date" data-filter="from" value="${esc(f.from)}" title="Tạo từ ngày" aria-label="Tạo từ ngày">
         <input type="date" data-filter="to" value="${esc(f.to)}" title="Đến ngày" aria-label="Đến ngày">
+      </div>
+      <div class="filters f2row">
+        <select data-filter="cat" aria-label="Hạng mục thi công">${catFilterOptions(f.cat)}</select>
+        <select data-filter="req" aria-label="Người đặt">${requesterOptions(f.req)}</select>
+        <span class="small muted">Xếp theo</span>
+        <select data-filter="sort" aria-label="Xếp theo">${PR_SORTS.map(([k, l]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <button class="btn sm" data-act="track-dir" title="Đổi chiều sắp xếp">${(f.dir || -1) < 0 ? '▼ Giảm dần' : '▲ Tăng dần'}</button>
+      </div>
+      <div class="filters">
         <div class="checks">
           <label><input type="checkbox" data-filter="mine" ${f.mine ? 'checked' : ''}> Đơn của tôi / công trường tôi</label>
           <label><input type="checkbox" data-filter="late" ${f.late ? 'checked' : ''}> Chỉ đơn trễ hạn</label>
+          ${isStaff() ? `<label><input type="checkbox" data-filter="buy" ${f.buy ? 'checked' : ''}> Có dòng cần mua</label>` : ''}
+          <label><input type="checkbox" data-filter="bot" ${f.bot ? 'checked' : ''}> Bot Meko AI duyệt thay</label>
           <span class="spacer"></span>
           <button class="btn sm" data-act="clear-filters">Bỏ lọc</button>
           <button class="btn sm" data-act="export-track">⬇ Xuất Excel</button>
@@ -114,14 +167,15 @@ function renderParts() {
         <button class="btn sm" data-act="ob-edit" data-id="${o.id}">Mở lại để sửa</button><button class="btn sm danger" data-act="ob-del" data-id="${o.id}">Xoá</button></div>`).join('')}
       <p class="small muted">Tự gửi khi có mạng, hoặc bấm ⟳ Update.</p></section>` : '';
 
-  const list = applyFilters(all); const MAX = 300;
+  const list = sortPRs(applyFilters(all)); const MAX = 300;
   if (!list.length) { $('#track-table').innerHTML = `<div class="card empty">${all.length ? 'Không có đơn nào khớp bộ lọc.' : 'Chưa có đơn hàng nào. Bấm ⟳ Update để tải dữ liệu.'}</div>`; return; }
   $('#track-table').innerHTML = `<div class="small muted mb-s">${list.length} phiếu${list.length > MAX ? ` (hiển thị ${MAX} phiếu mới nhất — hãy lọc thêm)` : ''} · bấm vào dòng để xem chi tiết, nhận hàng, ảnh</div>
     <div class="table-wrap"><table class="pr-table">
-      <thead><tr><th></th><th>Số PR / Tên PR</th><th>Ngày tạo</th><th>Công trường</th><th>Người đặt</th><th>Ngày cần</th><th>Tiến độ</th><th>Ngày về dự kiến</th><th>Trạng thái</th></tr></thead>
+      <thead><tr><th></th>${sth('pr', 'Số PR / Tên PR')}${sth('created', 'Ngày tạo')}${sth('site', 'Công trường')}${sth('req', 'Người đặt')}${sth('need', 'Ngày cần')}${sth('progress', 'Tiến độ')}${sth('eta', 'Ngày về dự kiến')}${sth('status', 'Trạng thái')}</tr></thead>
       <tbody>${list.slice(0, MAX).map(prRowHTML).join('')}</tbody></table></div>`;
   loadVisibleImages();
 }
+const sth = (k, t) => `<th class="sortable" data-act="track-sort" data-k="${k}" title="Bấm để sắp xếp">${t}${S.filters.sort === k ? ((S.filters.dir || -1) < 0 ? ' ▼' : ' ▲') : ''}</th>`;
 function prRowHTML(p) {
   const open = S.expanded.has(p.id);
   const pct = p.total ? Math.round(p.done / p.total * 100) : 0;
@@ -259,7 +313,9 @@ function prDetailHTML(p) {
 
   return `<div class="toolbar mb">
       <div><b class="mono">${esc(p.pr_no)}</b>${p.title && p.title !== p.pr_no ? ` — <b>${esc(p.title)}</b>` : ''}<div class="small muted">${p.delivery_place ? `📍 Nơi nhận: ${esc(p.delivery_place)}${p.receiver_name ? ` — ${esc(p.receiver_name)}${p.receiver_phone ? ' ' + esc(p.receiver_phone) : ''}` : ''} · ` : ''}${p.note ? `📝 ${esc(p.note)} · ` : ''}Nguồn: ${p.source === 'bot' ? 'Bot Telegram' : 'Web app'}
-        ${p.approved_by ? ` · ${p.status === 'tu_choi' ? 'Từ chối' : 'Duyệt'} bởi ${esc(profName(p.approved_by))} lúc ${esc(fmtDT(p.approved_at))}` : ''}
+        ${p.approved_by ? (p.approved_via === 'bot'
+          ? ` · <span class="badge b-blue" title="Người duyệt gõ Approve trong nhóm nội bộ, bot Meko AI duyệt trên web thay">🤖 Bot Meko AI ${p.status === 'tu_choi' ? 'từ chối' : 'duyệt'} thay ${esc(profName(p.approved_by))}</span> lúc ${esc(fmtDT(p.approved_at))}`
+          : ` · ${p.status === 'tu_choi' ? 'Từ chối' : 'Duyệt'} bởi ${esc(profName(p.approved_by))} lúc ${esc(fmtDT(p.approved_at))}`) : ''}
         ${p.reject_reason ? ` · <span class="late-text">Lý do: ${esc(p.reject_reason)}</span>` : ''}</div></div>
       <span class="spacer"></span>
       ${mgr && p.status === 'cho_duyet' ? `<button class="btn sm ok" data-act="approve" data-pr="${esc(p.pr_no)}" title="Duyệt và tự lập kế hoạch giao: lấy kho tổng trước, phần thiếu → cần mua">✅ Duyệt</button><button class="btn sm danger" data-act="reject" data-pr="${esc(p.pr_no)}">❌ Từ chối</button>` : ''}
@@ -405,7 +461,9 @@ async function resolveDialog(id) {
 Object.assign(ACT, {
   toggle: (b, e) => { if (e.target.closest('button,input,select,a,label')) return; const id = b.dataset.id; S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); renderParts(); },
   kpi: b => { S.filters.kpi = S.filters.kpi === b.dataset.kpi ? '' : b.dataset.kpi; renderParts(); },
-  'clear-filters': () => { S.filters = { q: '', site: '', status: '', from: '', to: '', mine: false, late: false, kpi: '' }; hooks.render(); },
+  'clear-filters': () => { S.filters = { q: '', site: '', status: '', from: '', to: '', mine: false, late: false, kpi: '', cat: '', req: '', buy: false, bot: false, sort: S.filters.sort || 'created', dir: S.filters.dir || -1 }; hooks.render(); },
+  'track-dir': () => { S.filters.dir = -(S.filters.dir || -1); hooks.render(); },
+  'track-sort': b => { const f = S.filters, k = b.dataset.k; if (f.sort === k) f.dir = -(f.dir || -1); else { f.sort = k; f.dir = ['created', 'updated', 'progress'].includes(k) ? -1 : 1; } hooks.render(); },
   approve: b => runAction(() => ctx.B.approvePR(b.dataset.pr, true), `Đã duyệt ${b.dataset.pr} — đã lập kế hoạch giao`),
   reject: async b => {
     const { action, data } = await modal({ title: `Từ chối ${b.dataset.pr}`, body: '<label class="f">Lý do từ chối<textarea id="rj" rows="3"></textarea></label>',
@@ -480,7 +538,7 @@ Object.assign(ACT, {
   'goto-pp': b => { S.tab = 'purchase'; S.pexpanded.add(b.dataset.id); hooks.render(); setTimeout(() => { const el = $(`[data-pp="${b.dataset.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }, 50); },
   'export-track': () => {
     const rows = [];
-    for (const p of applyFilters(enrich())) for (const i of p.its) {
+    for (const p of sortPRs(applyFilters(enrich()))) for (const i of p.its) {
       const bs = i.batches.length ? i.batches : [null];
       bs.forEach(b => rows.push({
         'Số PR': p.pr_no, 'Tên PR': p.title, 'Ngày tạo': fmtD(p.created_date), 'Công trường': p.site_code, 'Người đặt': p.requester, 'Ngày cần': fmtD(p.need_date),

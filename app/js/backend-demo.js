@@ -285,7 +285,7 @@ export function DemoBackend() {
       const created = new Date(Date.now() - daysAgo * 864e5).toISOString();
       const base = nextPrBase(site, cat);
       const pr = { id: uid(), pr_no: base + '.R1', base_no: base, revision: 1, category: cat, title, site_id: site, delivery_place: 'Cổng chính công trường', requested_by: user, need_date: need, note: '', status, source: 'html',
-                   approved_by: status === 'cho_duyet' ? null : 'u2', approved_at: status === 'cho_duyet' ? null : created, reject_reason: null, created_at: created, updated_at: created };
+                   approved_by: status === 'cho_duyet' ? null : 'u2', approved_at: status === 'cho_duyet' ? null : created, approved_via: status === 'cho_duyet' ? null : (daysAgo % 2 ? 'bot' : 'web'), reject_reason: null, created_at: created, updated_at: created };
       db.prs.push(pr); return pr;
     };
     const mkItem = (pr, no, k, qty) => { const it = { id: uid(), pr_id: pr.id, line_no: no, material_id: M[k].id, qty, unit: M[k].unit, note: null, supplier: null, po_no: null, eta: null, received_date: null, qty_received: 0, status: 'cho_xu_ly', updated_at: pr.created_at }; db.items.push(it); return it; };
@@ -505,7 +505,7 @@ export function DemoBackend() {
       if (pr.status !== 'cho_duyet') fail('Phiếu không ở trạng thái chờ duyệt');
       if (!ok && !String(reason || '').trim()) fail('Cần ghi lý do từ chối');
       log(pr.id, null, u.id, 'status', pr.status, ok ? 'da_duyet' : 'tu_choi');
-      Object.assign(pr, { status: ok ? 'da_duyet' : 'tu_choi', approved_by: u.id, approved_at: now(), reject_reason: ok ? null : reason.trim(), updated_at: now() });
+      Object.assign(pr, { status: ok ? 'da_duyet' : 'tu_choi', approved_by: u.id, approved_at: now(), approved_via: 'web', reject_reason: ok ? null : reason.trim(), updated_at: now() });
       if (ok) planDeliveries(pr);
       return { pr_no: pr.pr_no, status: pr.status };
     }),
