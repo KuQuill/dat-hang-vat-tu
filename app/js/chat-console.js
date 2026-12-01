@@ -429,11 +429,11 @@ function guessDocType(name) {
 function formModal() {
   const file = st.files[0];
   if (!file) return;
-  if (!/\.(xlsx|docx)$/i.test(file.name)) { alertMsg('Biểu mẫu phải là file .xlsx hoặc .docx.'); return; }
+  if (!/\.(xlsx|docx|html)$/i.test(file.name)) { alertMsg('Biểu mẫu phải là file .xlsx, .docx hoặc .html.'); return; }
   const code = (stem(file.name).match(/^[A-Za-z]{1,6}-[A-Za-z0-9-]{1,20}/) || [''])[0].toUpperCase();
   const niceName = stem(file.name).slice(code.length).replace(/^[\s_\-–]+/, '') || stem(file.name);
   modal('Phát hành biểu mẫu mới', `
-    <p class="small muted" style="margin:0">File: <b>${esc(file.name)}</b>. Ô cần điền ghi dạng <code>{{ten_truong}}</code>, dòng bảng lặp ghi <code>{{row.ten_cot}}</code>.</p>
+    <p class="small muted" style="margin:0">File: <b>${esc(file.name)}</b>. Ô cần điền ghi dạng <code>{{ten_truong}}</code>, dòng bảng lặp ghi <code>{{row.ten_cot}}</code>. Form .html tương tác không cần ô này: bot gửi nguyên file để mở bằng trình duyệt.</p>
     <div class="row2">
       <label>Mã biểu mẫu<input name="form_code" value="${esc(code)}" placeholder="VD: QC-NT-02" required maxlength="32"></label>
       <label>Phiên bản<input name="version" value="1.0" maxlength="32"></label>
