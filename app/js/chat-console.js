@@ -1,5 +1,6 @@
-// Trang chat quản lý (chat.html): chỉ admin / giám đốc. Lịch sử hội thoại, kéo thả file,
-// nạp hồ sơ dự án (Master Data) và phát hành biểu mẫu mới.
+// Trang chat quản lý (chat.html): chỉ admin / giám đốc. Chọn agent để ra lệnh trực tiếp, hoặc ra lệnh cho
+// Assistant để điều phối nhiều agent. Lịch sử hội thoại theo từng agent, kéo thả file, nạp hồ sơ dự án,
+// phát hành biểu mẫu, nhật ký chat nhân viên (admin).
 import { ApiError, ENABLED, api, autoHide, esc, filesHtml, hasSession, md, notStaffHtml } from './chatbot-core.js';
 
 const ICON_CLIP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-8"/></svg>';
@@ -9,14 +10,18 @@ const ICON_MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const DOC_TYPES = [['drawing', 'Bản vẽ'], ['contract', 'Hợp đồng'], ['boq', 'BoQ gốc'], ['material_list', 'Danh mục vật liệu duyệt'], ['spec', 'Chỉ dẫn kỹ thuật']];
 const DOC_STATUS = [['approved', 'Approved (dùng làm căn cứ)'], ['draft', 'Draft (bản nháp)'], ['superseded', 'Superseded (hết hiệu lực)']];
 const FORM_CATS = [['procurement', 'Vật tư'], ['qc', 'QC'], ['qs', 'QS'], ['report', 'Báo cáo'], ['contract', 'Hợp đồng']];
-const SUGGEST = [
-  ['Tổng hợp báo cáo ngày', 'Tổng hợp báo cáo công trường hôm nay của các dự án'],
-  ['Danh sách biểu mẫu', 'Liệt kê danh sách biểu mẫu chuẩn hiện có'],
-  ['Tra cứu hồ sơ dự án', 'Cho xem hồ sơ bản vẽ đã duyệt dự án '],
-  ['Quy chế bảo mật', 'Tóm tắt quy chế bảo mật và phân quyền dữ liệu'],
-];
+const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
-const st = { me: null, convs: [], conv: null, msgs: [], files: [], busy: false, projects: null };
+// Danh mục dự phòng khi API /api/agents chưa có (bot cũ): chỉ Assistant.
+const FALLBACK_AGENTS = [{ key: 'assistant', name: 'Assistant', role: 'Điều phối', icon: '🧭', needs_project: false,
+  desc: 'Hiểu yêu cầu tự nhiên, tự giao cho đúng agent rồi gộp kết quả.', samples: ['Tổng hợp báo cáo công trường hôm nay của các dự án'] }];
+
+const st = { me: null, agents: [], agent: 'assistant', convs: [], conv: null, msgs: [], files: [], busy: false, projects: null,
+  project: '' };
+const agentOf = k => st.agents.find(a => a.key === k) || st.agents[0] || FALLBACK_AGENTS[0];
+const cur = () => agentOf(st.agent);
+const LS = { get(k) { try { return localStorage.getItem('mkcbot.' + k) || ''; } catch { return ''; } },
+  set(k, v) { try { localStorage.setItem('mkcbot.' + k, v); } catch { /* chế độ riêng tư */ } } };
 const $ = s => document.querySelector(s);
 const app = $('#app');
 
@@ -41,9 +46,12 @@ async function boot() {
     return gate(`<h3 style="margin-top:0">Không có quyền</h3><p>Trang này dành cho admin / giám đốc. Bạn vẫn chat được với bot qua nút 💬 trên web vật tư.</p>
       <a class="btn primary" href="./">Về web vật tư</a>`);
   }
+  try { st.agents = (await api('/api/agents')).items; } catch { st.agents = FALLBACK_AGENTS; }
+  try { st.projects = (await api('/api/admin/projects')).items; } catch { st.projects = []; }
+  st.agent = agentOf(LS.get('agent')).key;
+  st.project = LS.get('project');
   shell();
-  await loadConvs();
-  newChat();
+  await selectAgent(st.agent);
 }
 
 // ------------------------------------------------------------------ khung trang
@@ -52,11 +60,15 @@ function shell() {
   app.onclick = null;
   app.innerHTML = `
   <div class="mkc">
-    <aside class="mkc-side" aria-label="Hội thoại">
-      <div class="mkc-brand"><img src="icons/logo.png" alt=""><div><b>Trợ lý quản lý</b><span>Bot MekoCons</span></div></div>
-      <button class="btn primary mkc-new" data-a="new">＋ Hội thoại mới</button>
-      ${st.me.role === 'admin' ? '<button class="btn mkc-logs-btn" data-a="logs">🕵️ Nhật ký chat nhân viên</button>' : ''}
-      <nav class="mkc-list" id="convs"></nav>
+    <aside class="mkc-side" aria-label="Agent và hội thoại">
+      <div class="mkc-brand"><img src="icons/logo.png" alt=""><div><b>Trung tâm điều hành</b><span>Bot MekoCons · ${st.agents.length} agent</span></div></div>
+      <div class="mkc-side-scroll">
+        <div class="mkc-sec">Điều phối</div>
+        <nav id="agents-lead"></nav>
+        <div class="mkc-sec">Agent chuyên môn <span class="muted">· ra lệnh trực tiếp</span></div>
+        <nav id="agents"></nav>
+        ${st.me.role === 'admin' ? '<div class="mkc-sec">Quản trị</div><button class="mkc-tool mkc-logs-btn" data-a="logs">🕵️ Nhật ký chat nhân viên</button>' : ''}
+      </div>
       <div class="mkc-side-foot">
         <span class="muted">${esc(st.me.full_name || st.me.email)} · ${esc(st.me.role)}</span>
         <a href="./">← Về web vật tư</a>
@@ -64,10 +76,19 @@ function shell() {
     </aside>
     <section class="mkc-main">
       <header class="mkc-top">
-        <button class="mkb-icon-btn mkc-menu" data-a="menu" aria-label="Danh sách hội thoại">${ICON_MENU}</button>
-        <h2 id="title">Hội thoại mới</h2>
+        <button class="mkb-icon-btn mkc-menu" data-a="menu" aria-label="Danh sách agent">${ICON_MENU}</button>
+        <div class="mkc-agent-head" id="agent-head"></div>
+        <label class="mkc-proj" id="proj-wrap"><span>Dự án</span><select id="proj" aria-label="Dự án"></select></label>
+        <button class="btn sm" data-a="history" id="btn-history" aria-expanded="false">🕘 Lịch sử</button>
+        <button class="btn sm primary" data-a="new" aria-label="Hội thoại mới">${ICON_PLUS}<span>Mới</span></button>
       </header>
-      <div class="mkc-scroll" id="scroll"><div class="mkc-thread" id="thread" aria-live="polite"></div></div>
+      <div class="mkc-body">
+        <div class="mkc-scroll" id="scroll"><div class="mkc-thread" id="thread" aria-live="polite"></div></div>
+        <aside class="mkc-history" id="history" hidden aria-label="Lịch sử hội thoại">
+          <div class="mkc-history-head"><b id="history-title">Lịch sử</b><button class="mkb-icon-btn" data-a="history" aria-label="Đóng">×</button></div>
+          <nav class="mkc-list" id="convs"></nav>
+        </aside>
+      </div>
       <div class="mkc-compose-wrap" id="compose-wrap">
         <div class="mkc-compose">
           <div class="mkb-chips" id="chips"></div>
@@ -76,14 +97,14 @@ function shell() {
             <button class="btn sm" data-a="doc">📁 Nạp hồ sơ dự án</button>
             <button class="btn sm" data-a="form">📄 Phát hành biểu mẫu</button>
             <button class="btn sm" data-a="staff" id="btn-staff" hidden>👥 Nạp danh sách nhân sự</button>
-            <span class="mkb-hint">hoặc bấm Gửi để bot đọc file.</span>
+            <span class="mkb-hint">hoặc bấm Gửi để agent đọc file.</span>
           </div>
           <div class="mkb-composer">
             <button class="mkb-icon-btn" data-a="attach" aria-label="Đính kèm file" title="Đính kèm file">${ICON_CLIP}</button>
-            <textarea id="input" rows="1" placeholder="Giao việc, hỏi tổng hợp, hoặc kéo thả file vào đây…" aria-label="Tin nhắn"></textarea>
+            <textarea id="input" rows="1" aria-label="Tin nhắn"></textarea>
             <button class="mkb-icon-btn send" data-a="send" id="send" aria-label="Gửi">${ICON_SEND}</button>
           </div>
-          <div class="mkb-hint">Enter để gửi · Shift+Enter xuống dòng</div>
+          <div class="mkb-hint" id="compose-hint"></div>
           <input type="file" id="file" multiple hidden>
         </div>
       </div>
@@ -93,8 +114,59 @@ function shell() {
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
   input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 220) + 'px'; });
   $('#file').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+  $('#proj').addEventListener('change', e => { st.project = e.target.value; LS.set('project', st.project); renderComposeHint(); });
   app.addEventListener('click', onClick);
   setupDrop();
+}
+
+function agentBtn(a) {
+  const active = a.key === st.agent && !st.logsMode;
+  return `<button class="mkc-agent ${active ? 'active' : ''} ${a.key === 'assistant' ? 'lead' : ''}" data-a="agent" data-key="${esc(a.key)}"
+    aria-current="${active ? 'true' : 'false'}" title="${esc(a.desc)}">
+    <span class="ic" aria-hidden="true">${esc(a.icon)}</span>
+    <span class="tx"><b>${esc(a.name)}</b><small>${esc(a.role)}</small></span>
+    ${a.needs_project ? '<span class="tag" title="Cần chọn dự án">DA</span>' : ''}
+  </button>`;
+}
+
+function renderAgents() {
+  $('#agents-lead').innerHTML = st.agents.filter(a => a.key === 'assistant').map(agentBtn).join('');
+  $('#agents').innerHTML = st.agents.filter(a => a.key !== 'assistant').map(agentBtn).join('');
+}
+
+function renderHead() {
+  const a = cur();
+  $('#agent-head').innerHTML = `<span class="ic" aria-hidden="true">${esc(a.icon)}</span>
+    <div class="tx"><h2 id="title">${esc(st.conv ? (st.convs.find(c => c.id === st.conv)?.title || a.name) : a.name)}</h2>
+    <small>${a.key === 'assistant' ? 'Điều phối các agent' : 'Ra lệnh trực tiếp · ' + esc(a.role)}</small></div>`;
+  const sel = $('#proj');
+  const need = a.needs_project;
+  sel.innerHTML = (need ? '<option value="">— Chọn dự án —</option>' : '<option value="">Tất cả / tự nhận</option>') +
+    (st.projects || []).map(p => `<option value="${esc(p.code)}" ${p.code === st.project ? 'selected' : ''}>${esc(p.code)} — ${esc(p.name)}</option>`).join('');
+  $('#proj-wrap').classList.toggle('need', need && !st.project);
+  $('#history-title').textContent = 'Lịch sử · ' + a.name;
+  renderComposeHint();
+}
+
+function renderComposeHint() {
+  const a = cur();
+  const input = $('#input');
+  input.placeholder = a.key === 'assistant'
+    ? 'Ra lệnh cho Assistant — sẽ tự giao cho đúng agent…'
+    : `Ra lệnh trực tiếp cho ${a.name}${st.project ? ' · dự án ' + st.project : ''}…`;
+  $('#proj-wrap').classList.toggle('need', a.needs_project && !st.project);
+  $('#compose-hint').innerHTML = (a.needs_project && !st.project)
+    ? '<span class="late-text">Agent này cần chọn dự án ở góc trên trước khi gửi.</span>'
+    : 'Enter để gửi · Shift+Enter xuống dòng · kéo thả file vào trang';
+}
+
+async function selectAgent(key) {
+  exitLogs();
+  st.agent = agentOf(key).key;
+  LS.set('agent', st.agent);
+  renderAgents();
+  await loadConvs();
+  newChat();
 }
 
 function onClick(e) {
@@ -102,6 +174,9 @@ function onClick(e) {
   if (!b) return;
   const a = b.dataset.a;
   if (a === 'new') { newChat(); closeNav(); }
+  else if (a === 'agent') { selectAgent(b.dataset.key); closeNav(); }
+  else if (a === 'history') toggleHistory();
+  else if (a === 'goto-agent') selectAgent(b.dataset.key);
   else if (a === 'open') { openConv(b.dataset.id); closeNav(); }
   else if (a === 'del') delConv(b.dataset.id);
   else if (a === 'menu') $('.mkc').classList.toggle('nav-open');
@@ -117,6 +192,12 @@ function onClick(e) {
   else if (a === 'log-toggle') b.closest('.mkc-log').classList.toggle('open');
 }
 function closeNav() { $('.mkc')?.classList.remove('nav-open'); }
+function toggleHistory(force) {
+  const h = $('#history');
+  const open = force === undefined ? h.hidden : force;
+  h.hidden = !open;
+  $('#btn-history').setAttribute('aria-expanded', String(open));
+}
 
 function setupDrop() {
   const drop = $('#drop');
@@ -140,13 +221,13 @@ function renderChips() {
 // ------------------------------------------------------------------ hội thoại
 
 async function loadConvs() {
-  try { st.convs = (await api('/api/conversations?channel=console')).items; } catch { st.convs = []; }
+  try { st.convs = (await api('/api/conversations?channel=console&agent=' + encodeURIComponent(st.agent))).items; } catch { st.convs = []; }
   renderConvs();
 }
 
 function renderConvs() {
   const el = $('#convs');
-  if (!st.convs.length) { el.innerHTML = '<p class="muted small" style="padding:8px 10px">Chưa có hội thoại nào.</p>'; return; }
+  if (!st.convs.length) { el.innerHTML = `<p class="muted small" style="padding:8px 10px">Chưa có hội thoại nào với ${esc(cur().name)}.</p>`; return; }
   el.innerHTML = st.convs.map(c => `
     <div class="mkc-item ${c.id === st.conv ? 'active' : ''}">
       <button class="open" data-a="open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span><small>${esc(new Date(c.updated_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }))}</small></button>
@@ -154,17 +235,37 @@ function renderConvs() {
     </div>`).join('');
 }
 
+function viaHtml(m) {
+  if (m.role === 'user' || m.error) return '';
+  const via = (m.via || []).map(agentOf).filter(a => a.key !== 'assistant');
+  if (st.agent !== 'assistant') {
+    const a = cur();
+    return `<div class="mkc-via"><span class="ic">${esc(a.icon)}</span>${esc(a.name)}</div>`;
+  }
+  if (!via.length) return '<div class="mkc-via"><span class="ic">🧭</span>Assistant</div>';
+  return `<div class="mkc-via"><span class="ic">🧭</span>Assistant giao cho ${via.map(a =>
+    `<button class="mkc-via-chip" data-a="goto-agent" data-key="${esc(a.key)}" title="Mở ${esc(a.name)} để ra lệnh trực tiếp">${esc(a.icon)} ${esc(a.name)}</button>`).join('')}</div>`;
+}
+
 function msgHtml(m) {
   const cls = m.role === 'user' ? 'user' : m.error ? 'bot err' : 'bot';
-  return `<div class="mkb-msg ${cls}">${m.text ? `<div class="mkb-bubble">${md(m.text)}</div>` : ''}${filesHtml(m.files)}</div>`;
+  return `<div class="mkb-msg ${cls}">${viaHtml(m)}${m.text ? `<div class="mkb-bubble">${md(m.text)}</div>` : ''}${filesHtml(m.files)}</div>`;
 }
 
 function renderThread() {
   const t = $('#thread');
   if (!st.msgs.length) {
-    t.innerHTML = `<div class="mkc-welcome"><h3>Chào ${esc(st.me.full_name || 'anh/chị')} 👋</h3>
-      <p>Ra lệnh cho bot, hỏi tổng hợp, hoặc kéo thả file để nạp hồ sơ dự án / phát hành biểu mẫu mới.</p>
-      <div class="mkc-suggest">${SUGGEST.map(([t1, q]) => `<button data-a="suggest" data-text="${esc(q)}"><b>${esc(t1)}</b><span>${esc(q)}</span></button>`).join('')}</div></div>`;
+    const a = cur();
+    const samples = (a.samples || []).map(q => `<button data-a="suggest" data-text="${esc(q)}"><span>${esc(q)}</span></button>`).join('');
+    const team = a.key === 'assistant' ? `<div class="mkc-team"><p class="mkb-hint">Hoặc ra lệnh thẳng cho một agent:</p><div class="mkc-team-grid">${
+      st.agents.filter(x => x.key !== 'assistant').map(x => `<button data-a="goto-agent" data-key="${esc(x.key)}">
+        <span class="ic">${esc(x.icon)}</span><b>${esc(x.name)}</b><small>${esc(x.desc)}</small></button>`).join('')}</div></div>` : '';
+    t.innerHTML = `<div class="mkc-welcome"><div class="mkc-welcome-ic" aria-hidden="true">${esc(a.icon)}</div>
+      <h3>${a.key === 'assistant' ? `Chào ${esc(st.me.full_name || 'anh/chị')} 👋` : esc(a.name)}</h3>
+      <p>${esc(a.desc)}</p>
+      ${samples ? `<div class="mkc-suggest">${samples}</div>` : ''}${team}</div>`;
+    $('#scroll').scrollTop = 0;
+    return;
   } else {
     t.innerHTML = st.msgs.map(msgHtml).join('');
     st.msgs.forEach((m, i) => {
@@ -178,8 +279,7 @@ function scrollEnd() { const s = $('#scroll'); s.scrollTop = s.scrollHeight; }
 function newChat() {
   exitLogs();
   st.conv = null; st.msgs = [];
-  $('#title').textContent = 'Hội thoại mới';
-  renderConvs(); renderThread();
+  renderHead(); renderConvs(); renderThread();
   $('#input').focus();
 }
 
@@ -187,8 +287,8 @@ async function openConv(id) {
   exitLogs();
   st.conv = id;
   renderConvs();
-  const c = st.convs.find(x => x.id === id);
-  $('#title').textContent = c ? c.title : 'Hội thoại';
+  renderHead();
+  if (window.matchMedia('(max-width:1100px)').matches) toggleHistory(false);
   $('#thread').innerHTML = '<div class="mkb-typing">Đang tải</div>';
   try { st.msgs = (await api('/api/conversations/' + encodeURIComponent(id))).messages; }
   catch (e) { st.msgs = [{ role: 'bot', error: true, text: e.message }]; }
@@ -213,7 +313,8 @@ function afterReply(convId, firstText) {
   if (!st.conv) {
     st.conv = convId;
     const title = (firstText || 'Hội thoại mới').replace(/\s+/g, ' ').slice(0, 60);
-    $('#title').textContent = title;
+    const h = $('#title');
+    if (h) h.textContent = title;
   }
   loadConvs();
 }
@@ -223,22 +324,25 @@ async function send() {
   const input = $('#input');
   const text = input.value.trim();
   if (!text && !st.files.length) return;
+  if (cur().needs_project && !st.project) { renderComposeHint(); $('#proj').focus(); return; }
   const files = st.files.splice(0);
   renderChips();
   input.value = ''; input.style.height = 'auto';
   st.msgs.push({ role: 'user', text, files: files.map(f => ({ name: f.name })) });
   renderThread();
-  $('#thread').insertAdjacentHTML('beforeend', '<div class="mkb-typing" id="wait">Bot đang xử lý</div>');
+  $('#thread').insertAdjacentHTML('beforeend', `<div class="mkb-typing" id="wait">${esc(cur().name)} đang xử lý</div>`);
   scrollEnd();
   setBusy(true);
   const fd = new FormData();
   fd.append('text', text);
   fd.append('channel', 'console');
+  fd.append('agent', st.agent);
+  if (st.project) fd.append('project_code', st.project);
   if (st.conv) fd.append('conversation_id', st.conv);
   files.forEach(f => fd.append('files', f, f.name));
   try {
     const r = await api('/api/chat', { method: 'POST', body: fd, onSlow: () => { const w = $('#wait'); if (w) w.textContent = 'Bot đang khởi động hoặc xử lý file lớn, vui lòng chờ'; } });
-    st.msgs.push({ role: 'bot', text: r.text, files: r.files, hide_after: r.hide_after || 0 });
+    st.msgs.push({ role: 'bot', text: r.text, files: r.files, via: r.via || [], hide_after: r.hide_after || 0 });
     afterReply(r.conversation_id, text || files[0]?.name);
   } catch (e) {
     st.msgs.push({ role: 'bot', error: true, text: e.message });
@@ -385,12 +489,16 @@ function exitLogs() {
   st.logsMode = false;
   const w = $('#compose-wrap');
   if (w) w.hidden = false;
+  if ($('#proj-wrap')) { $('#proj-wrap').hidden = false; $('#btn-history').hidden = false; }
   document.querySelector('.mkc-logs-btn')?.classList.remove('active');
 }
 
 async function showLogs() {
-  st.logsMode = true; st.conv = null; renderConvs();
+  st.logsMode = true; st.conv = null; renderConvs(); renderAgents();
+  toggleHistory(false);
   $('#compose-wrap').hidden = true;
+  $('#proj-wrap').hidden = true; $('#btn-history').hidden = true;
+  $('#agent-head').innerHTML = '<span class="ic" aria-hidden="true">🕵️</span><div class="tx"><h2 id="title"></h2><small>Chỉ admin xem được</small></div>';
   document.querySelector('.mkc-logs-btn')?.classList.add('active');
   $('#title').textContent = 'Nhật ký chat nhân viên';
   $('#thread').innerHTML = `
