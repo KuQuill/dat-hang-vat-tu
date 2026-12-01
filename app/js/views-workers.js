@@ -15,7 +15,7 @@ const CSV_HEAD = ['Code', 'Full name', 'Division', 'Position', 'Team leader', 'D
   'Payment method', 'Bank name', 'Account no', 'Account holder', 'QR link', 'Face photo link', 'ID photo link', 'Projects'];
 
 const W = { list: [], priv: new Map(), loaded: false, loading: false, err: '', urls: new Map(),
-  f: { q: '', div: '', proj: '', status: 'Active', rate: '' } };
+  f: { q: '', div: '', proj: '', status: 'Active', rate: '', photo: '' } };
 
 const fmtRate = (n, c) => n == null || n === '' ? '' : `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${c || ''}`.trim();
 const mdy = iso => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${+m}/${+d}/${y}`; };
@@ -56,7 +56,9 @@ VIEWS.workers = {
         <select data-wkf="proj" id="wk-proj"></select>
         <select data-wkf="status"><option value="Active" ${W.f.status === 'Active' ? 'selected' : ''}>Đang làm</option><option value="Resigned" ${W.f.status === 'Resigned' ? 'selected' : ''}>Đã nghỉ</option><option value="" ${!W.f.status ? 'selected' : ''}>Tất cả</option></select>
         <select data-wkf="rate"><option value="">Mọi mức lương</option><option value="pending" ${W.f.rate === 'pending' ? 'selected' : ''}>⏳ Chờ duyệt</option><option value="none" ${W.f.rate === 'none' ? 'selected' : ''}>Chưa có lương</option></select>
+        <select data-wkf="photo"><option value="">Mọi tình trạng ảnh</option><option value="missing" ${W.f.photo === 'missing' ? 'selected' : ''}>Thiếu ảnh</option><option value="face" ${W.f.photo === 'face' ? 'selected' : ''}>Thiếu chân dung</option><option value="id" ${W.f.photo === 'id' ? 'selected' : ''}>Thiếu căn cước</option><option value="qr" ${W.f.photo === 'qr' ? 'selected' : ''}>Nhận qua NH mà thiếu QR</option></select>
         <span class="spacer"></span>
+        <button class="btn" data-act="wk-print" title="In danh sách đề xuất để trình ký, hoặc in lại phiếu đã duyệt">🖨 Phiếu phê duyệt</button>
         <button class="btn" data-act="wk-csv" title="Xuất đúng cột cũ của Google Sheet để nạp vào công cụ chấm công">⬇ CSV chấm công</button>
         ${isAdmin() ? '<button class="btn" data-act="wk-import" title="Nhập từ Google Sheet MKC_DanhSachCongNhan (tải về .xlsx) hoặc CSV">📥 Nhập từ Sheet / Excel</button>' : ''}
       </div></section>
@@ -92,6 +94,7 @@ function filtered() {
     (!W.f.status || w.status === W.f.status) && (!W.f.div || w.division === W.f.div)
     && (!W.f.proj || (W.f.proj === '__none' ? !(w.projects || []).length : (w.projects || []).includes(W.f.proj)))
     && (!W.f.rate || (W.f.rate === 'pending' ? w.rate_status === 'pending' : w.daily_rate == null))
+    && (!W.f.photo || missingPhotos(w).includes(W.f.photo) || (W.f.photo === 'missing' && missingPhotos(w).length))
     && (!q || norm([w.code, w.full_name, w.team_leader, w.position].join(' ')).includes(q)));
 }
 
@@ -104,7 +107,7 @@ function renderTable() {
   const mgr = isMgr();
   el.innerHTML = `<div class="small muted mb">${rows.length} công nhân${rows.length !== W.list.length ? ` / ${W.list.length}` : ''}</div>
   <div class="table-wrap"><table class="wk-table">
-    <thead><tr><th>Mã số</th><th>Họ tên</th><th>Mảng</th><th>Chức vụ</th><th>Tổ trưởng</th><th class="right">Lương / ngày</th><th>Dự án</th><th>Nhận tiền</th><th>Trạng thái</th><th></th></tr></thead>
+    <thead><tr><th>Mã số</th><th>Họ tên</th><th>Mảng</th><th>Chức vụ</th><th>Tổ trưởng</th><th class="right">Lương / ngày</th><th>Dự án</th><th>Nhận tiền</th><th title="Chân dung · Căn cước · QR nhận tiền">Ảnh</th><th>Trạng thái</th><th></th></tr></thead>
     <tbody>${rows.map(w => {
       const p = W.priv.get(w.id);
       const rate = w.rate_status === 'pending'
@@ -117,11 +120,12 @@ function renderTable() {
       const bankBadge = p && p.bank_status === 'pending' ? ' <span class="badge b-amber">TK chờ duyệt</span>' : p && p.bank_status === 'rejected' ? ' <span class="badge b-red">TK bị từ chối</span>' : '';
       return `<tr class="${w.status === 'Resigned' ? 'muted-row' : ''}">
         <td class="mono"><b>${esc(w.code)}</b></td>
-        <td>${w.face_path || w.face_link ? '📷 ' : ''}${esc(w.full_name)}</td>
+        <td>${esc(w.full_name)}</td>
         <td>${esc(w.division || '')}</td><td>${esc(w.position || '')}</td><td>${esc(w.team_leader || '')}</td>
         <td class="right nowrap">${rate}</td>
         <td class="small">${(w.projects || []).map(c => `<span class="badge b-gray">${esc(c)}</span>`).join(' ')}</td>
         <td class="small nowrap">${pay}${bankBadge}</td>
+        <td class="nowrap">${photoIcons(w)}</td>
         <td>${w.status === 'Resigned' ? '<span class="badge b-gray">Đã nghỉ</span>' : '<span class="badge b-green">Đang làm</span>'}</td>
         <td class="nowrap"><button class="btn sm" data-act="wk-edit" data-id="${w.id}">✏ Sửa</button> <button class="btn sm" data-act="wk-bank" data-id="${w.id}" title="Tài khoản nhận tiền, QR, ảnh CCCD">💳</button></td></tr>`;
     }).join('')}</tbody></table></div>`;
@@ -146,7 +150,25 @@ async function signedUrl(path) {
   try { const m = await ctx.B.workerFileUrls([path]); if (m[path]) { W.urls.set(path, { url: m[path], exp: Date.now() + 50 * 60e3 }); return m[path]; } } catch { /* không có quyền / mạng */ }
   return '';
 }
-const photoLink = (path, link, label) => path ? `<a href="#" data-photo="${esc(path)}">${label}</a>` : link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${label} (Drive) ↗</a>` : '<span class="muted">chưa có</span>';
+// 3 ảnh của 1 công nhân: chân dung (ai cũng xem), căn cước + QR (chỉ quản lý xem; công trường chỉ thấy đã có / chưa có)
+const hasFace = w => !!(w.face_path || w.face_link);
+const needsQr = w => w.payment_method === 'Bank' || w.has_qr || w.qr_pending;
+function missingPhotos(w) {
+  const m = [];
+  if (!hasFace(w)) m.push('face');
+  if (!w.has_id_photo) m.push('id');
+  if (w.payment_method === 'Bank' && !w.has_qr && !w.qr_pending) m.push('qr');
+  return m;
+}
+function photoIcons(w) {
+  const ic = (ok, label, title) => `<span class="wk-ph ${ok === true ? 'ok' : ok === 'wait' ? 'wait' : 'no'}" title="${esc(title)}">${label}</span>`;
+  return ic(hasFace(w), '👤', hasFace(w) ? 'Có ảnh chân dung' : 'Thiếu ảnh chân dung')
+    + ic(w.has_id_photo, '🪪', w.has_id_photo ? 'Có ảnh căn cước' : 'Thiếu ảnh căn cước')
+    + (needsQr(w) ? ic(w.has_qr ? true : w.qr_pending ? 'wait' : false, 'QR', w.has_qr ? 'Có QR nhận tiền' : w.qr_pending ? 'QR đang chờ quản lý duyệt' : 'Nhận qua ngân hàng nhưng thiếu QR') : '');
+}
+// Link Drive cũ: có URL thì mở thẳng; chỉ có tên file (vd C201_2026-11-14.jpg) thì mở tìm kiếm trong Drive
+const driveHref = v => !v ? '' : /^https?:\/\//.test(v) ? v : 'https://drive.google.com/drive/search?q=' + encodeURIComponent(v);
+const photoLink = (path, link, label) => path ? `<a href="#" data-photo="${esc(path)}">${label}</a>` : link ? `<a href="${esc(driveHref(link))}" target="_blank" rel="noopener">${label} (Drive) ↗</a>` : '<span class="muted">chưa có</span>';
 document.addEventListener('click', async e => {
   const a = e.target.closest && e.target.closest('a[data-photo]'); if (!a) return;
   e.preventDefault(); const url = await signedUrl(a.dataset.photo);
@@ -157,7 +179,17 @@ document.addEventListener('click', async e => {
 async function workerDialog(w) {
   const mgr = isMgr();
   const code = w ? w.code : await ctx.B.nextWorkerCode('Civil').catch(() => '');
-  let facePath = '';
+  let facePath = '', idPath = '', qr = null;
+  const priv = (w && W.priv.get(w.id)) || {};
+  const slot = (key, title, icon, current, note) => `<div class="wk-slot" data-slot="${key}">
+      <div class="wk-slot-h">${icon} <b>${title}</b></div>
+      <div class="wk-slot-cur small">${current}</div>
+      <div class="wk-slot-new small" id="wk-${key}-st"></div>
+      <button type="button" class="btn sm" id="wk-${key}">📷 Chụp / chọn ảnh</button>
+      ${note ? `<div class="small muted">${note}</div>` : ''}</div>`;
+  const cur = (path, link, flag, privOnly) => (path || link)
+    ? photoLink(path, link, 'Xem ảnh hiện tại')
+    : privOnly && flag ? '✅ Đã có (chỉ quản lý xem được)' : '<span class="late-text">Chưa có</span>';
   const opts = (list, sel, first) => (first ? `<option value="">${first}</option>` : '') + list.map(x => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const projList = projectCodes();
   const { action, data } = await modal({
@@ -178,15 +210,34 @@ async function workerDialog(w) {
           <label>Tiền tệ<select id="wk-cur">${opts(CURRENCIES, w ? (w.rate_status === 'pending' ? w.proposed_currency : w.currency) || 'USD' : 'USD')}</select></label></div>
         <label>Ghi chú cho người duyệt<input id="wk-rnote" placeholder="vd thợ hàn có chứng chỉ, tăng lương sau 3 tháng…"></label>
       </fieldset>
-      <div class="f full"><span>Ảnh khuôn mặt</span><div>${w ? photoLink(w.face_path, w.face_link, 'Xem ảnh hiện tại') : ''} <button type="button" class="btn sm" id="wk-face">📷 ${w && (w.face_path || w.face_link) ? 'Thay ảnh' : 'Chụp / chọn ảnh'}</button> <span id="wk-face-st" class="small muted"></span></div></div>
+      <div class="f full"><span>Ảnh công nhân</span><div class="wk-slots">
+        ${slot('face', 'Chân dung', '👤', w ? cur(w.face_path, w.face_link) : '<span class="late-text">Chưa có</span>', 'Rõ mặt, nhìn thẳng')}
+        ${slot('id', 'Căn cước / ID', '🪪', w ? cur(priv.id_photo_path, priv.id_photo_link, w.has_id_photo, true) : '<span class="late-text">Chưa có</span>', 'Chỉ quản lý / quản trị xem được')}
+        ${slot('qr', 'QR nhận tiền', '🔳', w ? (w.qr_pending ? `⏳ QR mới đang chờ quản lý duyệt${mgr ? ' (nút 💳 tài khoản chờ duyệt)' : ''}` + (w.has_qr ? '<br>' + cur(priv.qr_path, priv.qr_link, true, true) : '') : w.has_qr ? cur(priv.qr_path, priv.qr_link, true, true) : needsQr(w) ? '<span class="late-text">Chưa có (nhận qua ngân hàng)</span>' : '<span class="muted">Không bắt buộc</span>') : '<span class="muted">Không bắt buộc</span>', 'Nếu nhận lương qua ngân hàng' + (mgr ? '' : ' · gửi quản lý duyệt'))}
+      </div></div>
       <label class="f full">Ghi chú<input id="wk-note" value="${esc(w ? w.note || '' : '')}"></label>
       </div>
-      <p class="small muted">Tài khoản ngân hàng, QR và ảnh CCCD: bấm nút 💳 ở dòng công nhân sau khi lưu.</p>`,
+      <p class="small muted">Số tài khoản ngân hàng: bấm nút 💳 ở dòng công nhân.</p>`,
     onOpen: ov => {
       $('#wk-div', ov).addEventListener('change', async e => { if (!w) { try { $('#wk-code', ov).value = await ctx.B.nextWorkerCode(e.target.value); } catch { /* giữ mã cũ */ } } });
       $('#wk-face', ov).addEventListener('click', async () => {
-        try { const r = await pickPhoto('faces'); if (r) { facePath = r.path; $('#wk-face-st', ov).innerHTML = `✅ đã tải ảnh <img src="${r.url}" alt="" class="wk-thumb">`; } }
+        try { const r = await pickPhoto('faces'); if (r) { facePath = r.path; $('#wk-face-st', ov).innerHTML = `✅ ảnh mới <img src="${r.url}" alt="" class="wk-thumb">`; } }
         catch (e) { toast(e.message, 'err'); }
+      });
+      $('#wk-id', ov).addEventListener('click', async () => {
+        try { const r = await pickPhoto('private'); if (r) { idPath = r.path; $('#wk-id-st', ov).innerHTML = `✅ ảnh mới <img src="${r.url}" alt="" class="wk-thumb">`; } }
+        catch (e) { toast(e.message, 'err'); }
+      });
+      $('#wk-qr', ov).addEventListener('click', async () => {
+        try {
+          const r = await pickPhoto('private'); if (!r) return;
+          const payload = await decodeQR(r.blob).catch(() => '');
+          const name = payload ? emvTags(payload)['59'] || '' : '';
+          const who = { full_name: $('#wk-name', ov).value || (w ? w.full_name : '') };
+          qr = { path: r.path, payload, warnings: qrWarnings(payload, who, '') };
+          $('#wk-qr-st', ov).innerHTML = `✅ ảnh mới <img src="${r.url}" alt="" class="wk-thumb">${payload ? ' đọc được QR' + (name ? ` — tên: <b>${esc(name)}</b>` : '') : ''}`
+            + qr.warnings.map(x => `<div class="late-text">⚠ ${esc(x)}</div>`).join('');
+        } catch (e) { toast(e.message, 'err'); }
       });
     },
     actions: [{ label: 'Huỷ', value: null }, { label: w ? 'Lưu' : 'Thêm công nhân', value: 'ok', primary: true,
@@ -199,8 +250,12 @@ async function workerDialog(w) {
   });
   if (action !== 'ok') return;
   const changedRate = data.daily_rate !== '' && (!w || Number(data.daily_rate) !== Number(w.daily_rate) || data.currency !== w.currency);
-  await act(() => ctx.B.saveWorker(data),
-    (w ? `Đã lưu ${data.code}` : `Đã thêm công nhân ${data.code}`) + (changedRate && !mgr ? ' — mức lương đang chờ quản lý duyệt' : ''));
+  const waits = [changedRate && !mgr ? 'mức lương' : '', qr && !mgr ? 'QR nhận tiền' : ''].filter(Boolean);
+  await act(async () => {
+    const id = await ctx.B.saveWorker(data);
+    if (idPath || qr) await ctx.B.submitWorkerBank(id, { id_photo_path: idPath || null, qr_path: qr ? qr.path : null,
+      qr_payload: qr ? qr.payload : null, warnings: qr ? qr.warnings : null });
+  }, (w ? `Đã lưu ${data.code}` : `Đã thêm công nhân ${data.code}`) + (waits.length ? ` — ${waits.join(', ')} đang chờ quản lý duyệt` : ''));
 }
 
 /* ---------- Tài khoản nhận tiền / QR / CCCD ---------- */
@@ -307,7 +362,27 @@ async function reviewRates() {
   }
 }
 
-function printApproval(ref, rows, note) {
+async function printDialog() {
+  const pend = pendingRates();
+  const refs = [...W.list.reduce((m, w) => { if (w.approval_ref) { const x = m.get(w.approval_ref) || { ref: w.approval_ref, date: w.approval_date, n: 0 }; x.n++; m.set(w.approval_ref, x); } return m; }, new Map()).values()]
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.ref.localeCompare(a.ref, 'en', { numeric: true }));
+  if (!pend.length && !refs.length) return toast('Chưa có đề xuất nào chờ duyệt hay phiếu nào đã duyệt trên web', 'err');
+  const { action, data } = await modal({
+    title: 'In phiếu phê duyệt mức lương',
+    body: `<div class="form">
+      ${pend.length ? `<label class="f full chk"><input type="radio" name="pr-kind" value="pending" checked> <span><b>Đề xuất đang chờ duyệt (${pend.length} người)</b> — in để trình Giám đốc ký trước khi duyệt trên web</span></label>` : ''}
+      ${refs.length ? `<label class="f full chk"><input type="radio" name="pr-kind" value="ref" ${pend.length ? '' : 'checked'}> <span><b>In lại phiếu đã duyệt</b></span></label>
+      <label class="f full"><select id="pr-ref">${refs.map(r => `<option value="${esc(r.ref)}">${esc(r.ref)} · ${esc(fmtD(r.date))} · ${r.n} người</option>`).join('')}</select></label>` : ''}
+      </div><p class="small muted">Phiếu tạo trên Google Sheet trước đây (đến số WR.37) không có trên web.</p>`,
+    actions: [{ label: 'Huỷ', value: null }, { label: '🖨 In', value: 'ok', primary: true }],
+    read: ov => ({ kind: (ov.querySelector('input[name=pr-kind]:checked') || {}).value, ref: ($('#pr-ref', ov) || {}).value }),
+  });
+  if (action !== 'ok') return;
+  if (data.kind === 'pending') printApproval('', pend.map(w => ({ ...w, daily_rate: w.proposed_rate, currency: w.proposed_currency })), '', true);
+  else { const rows = W.list.filter(w => w.approval_ref === data.ref); printApproval(data.ref, rows, rows[0] && rows[0].review_note, false, rows[0] && rows[0].approval_date); }
+}
+
+function printApproval(ref, rows, note, pending = false, date = null) {
   const win = window.open('', '_blank'); if (!win) return toast('Trình duyệt chặn cửa sổ in — cho phép pop-up rồi thử lại', 'err');
   win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${esc(ref)}</title><style>
     body{font:12px/1.4 Arial,sans-serif;margin:18mm 14mm;color:#111} h1{font-size:15px;text-align:center;margin:4px 0} .c{text-align:center}
@@ -316,12 +391,12 @@ function printApproval(ref, rows, note) {
     @page{size:A4;margin:12mm}</style></head><body>
     <div class="c"><b>MEKOCONS E&amp;C CO., LTD</b></div>
     <h1>PHIẾU PHÊ DUYỆT MỨC LƯƠNG CÔNG NHÂN / WORKER DAILY RATE APPROVAL</h1>
-    <div class="c">Số / Ref: <b>${esc(ref)}</b> · Ngày lập / Date: ${esc(fmtD(todayISO()))} · Số công nhân / Workers: ${rows.length}</div>
-    <table><thead><tr><th>No.</th><th>Mã số<br>Code</th><th>Họ tên<br>Full name</th><th>Mảng<br>Division</th><th>Chức vụ<br>Position</th><th>Tổ trưởng<br>Team leader</th><th>Mức lương / ngày<br>Daily rate</th><th>Dự án<br>Projects</th><th>Ghi chú PM<br>PM remark</th></tr></thead>
+    <div class="c">${pending ? '<b>ĐỀ XUẤT TRÌNH DUYỆT / FOR APPROVAL</b> · ' : `Số / Ref: <b>${esc(ref)}</b> · `}Ngày lập / Date: ${esc(fmtD(date || todayISO()))} · Số công nhân / Workers: ${rows.length}</div>
+    <table><thead><tr><th>No.</th><th>Mã số<br>Code</th><th>Họ tên<br>Full name</th><th>Mảng<br>Division</th><th>Chức vụ<br>Position</th><th>Tổ trưởng<br>Team leader</th>${pending ? '<th>Hiện tại<br>Current</th>' : ''}<th>${pending ? 'Đề xuất<br>Proposed' : 'Mức lương / ngày<br>Daily rate'}</th><th>Dự án<br>Projects</th><th>Ghi chú PM<br>PM remark</th></tr></thead>
     <tbody>${rows.map((w, i) => `<tr><td class="c">${i + 1}</td><td>${esc(w.code)}</td><td>${esc(w.full_name)}</td><td>${esc(w.division || '')}</td><td>${esc(w.position || '')}</td>
-      <td>${esc(w.team_leader || '')}</td><td class="r">${esc(fmtRate(w.daily_rate, w.currency))}</td><td>${esc((w.projects || []).join(', '))}</td><td>${esc(w.proposal_note || '')}</td></tr>`).join('')}</tbody></table>
+      <td>${esc(w.team_leader || '')}</td>${pending ? `<td class="r">${esc(fmtRate(W.list.find(x => x.id === w.id)?.daily_rate, W.list.find(x => x.id === w.id)?.currency)) || '—'}</td>` : ''}<td class="r">${esc(fmtRate(w.daily_rate, w.currency))}</td><td>${esc((w.projects || []).join(', '))}</td><td>${esc(w.proposal_note || '')}</td></tr>`).join('')}</tbody></table>
     ${note ? `<p>Ghi chú duyệt: ${esc(note)}</p>` : ''}
-    <div class="sig"><div><b>Người đề xuất</b><br><i>Proposed by</i></div><div><b>Quản lý dự án</b><br><i>Project manager</i></div><div><b>Giám đốc duyệt</b><br><i>Approved by (CEO)</i><br><br><br><br>${esc((S.profile && S.profile.full_name) || '')}</div></div>
+    <div class="sig"><div><b>Người đề xuất</b><br><i>Proposed by</i></div><div><b>Quản lý dự án</b><br><i>Project manager</i></div><div><b>Giám đốc duyệt</b><br><i>Approved by (CEO)</i></div></div>
     <script>window.onload=()=>window.print()<\/script></body></html>`);
   win.document.close();
 }
@@ -457,5 +532,6 @@ Object.assign(ACT, {
   'wk-review-rates': () => reviewRates(),
   'wk-review-banks': () => reviewBanks(),
   'wk-csv': () => exportCsv(),
+  'wk-print': () => printDialog(),
   'wk-import': () => importSheet(),
 });

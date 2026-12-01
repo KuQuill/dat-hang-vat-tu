@@ -398,7 +398,11 @@ export function DemoBackend() {
 
     /* ---------- Công nhân (giống 012_workers.sql) ---------- */
     async basics() { return delay(clone({ sites: db.sites, profiles: db.profiles })); },
-    async listWorkers() { return delay(clone(W())); },
+    async listWorkers() {
+      return delay(clone(W().map(w => { const r = WP().find(x => x.worker_id === w.id) || {};
+        return { ...w, has_id_photo: !!(r.id_photo_path || r.id_photo_link), has_qr: !!(r.qr_path || r.qr_link),
+                 qr_pending: r.bank_status === 'pending' && !!(r.pending && r.pending.qr_path) }; })));
+    },
     async listWorkerPrivate() { return delay(['manager', 'admin'].includes((me() || {}).role) ? clone(WP()) : []); },
     async nextWorkerCode(division) { req(['site', 'manager', 'admin']); return delay(nextWorkerCode(division)); },
     saveWorker: p => tx(() => {
@@ -452,15 +456,15 @@ export function DemoBackend() {
       const b = { bank_name: p.bank_name || undefined, account_no: String(p.account_no || '').replace(/\s/g, '') || undefined,
                   account_holder: String(p.account_holder || '').trim().toUpperCase() || undefined, qr_path: p.qr_path || undefined, qr_payload: p.qr_payload || undefined, warnings: p.warnings };
       if (b.bank_name || b.account_no || b.qr_path) {
-        if (!b.account_no && !b.qr_path) fail('Nhập số tài khoản hoặc tải ảnh QR');
-        if (['manager', 'admin'].includes(u.role)) { Object.assign(r, { bank_name: b.bank_name, account_no: b.account_no, account_holder: b.account_holder, qr_path: b.qr_path || r.qr_path, qr_payload: b.qr_payload || r.qr_payload, bank_status: 'approved', pending: null, reviewed_by: u.id, reviewed_at: now() }); w.payment_method = 'Bank'; }
-        else Object.assign(r, { pending: clone(b), bank_status: 'pending', submitted_by: u.id, submitted_at: now() });
+        const keep = (k, v) => v ?? r[k];
+        if (['manager', 'admin'].includes(u.role)) { Object.assign(r, { bank_name: keep('bank_name', b.bank_name), account_no: keep('account_no', b.account_no), account_holder: keep('account_holder', b.account_holder), qr_path: b.qr_path || r.qr_path, qr_payload: b.qr_payload || r.qr_payload, bank_status: 'approved', pending: null, reviewed_by: u.id, reviewed_at: now() }); w.payment_method = 'Bank'; }
+        else { const prev = r.bank_status === 'pending' && r.pending ? r.pending : {}; const nb = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined && v !== null)); Object.assign(r, { pending: { ...prev, ...clone(nb) }, bank_status: 'pending', submitted_by: u.id, submitted_at: now() }); }
       }
     }),
     reviewWorkerBank: (id, ok, note) => tx(() => {
       const u = req(['manager', 'admin']);
       const r = WP().find(x => x.worker_id === id); if (!r || r.bank_status !== 'pending' || !r.pending) fail('Không có tài khoản nào đang chờ duyệt');
-      if (ok) { const { warnings, ...b } = r.pending; Object.assign(r, b, { bank_status: 'approved', pending: null, reviewed_by: u.id, reviewed_at: now(), review_note: note || null }); W().find(x => x.id === id).payment_method = 'Bank'; }
+      if (ok) { const { warnings, ...b } = r.pending; for (const k of Object.keys(b)) if (b[k] == null) delete b[k]; Object.assign(r, b, { bank_status: 'approved', pending: null, reviewed_by: u.id, reviewed_at: now(), review_note: note || null }); W().find(x => x.id === id).payment_method = 'Bank'; }
       else { if (!String(note || '').trim()) fail('Nhập lý do từ chối'); Object.assign(r, { bank_status: 'rejected', reviewed_by: u.id, reviewed_at: now(), review_note: note }); }
     }),
     importWorkers: rows => tx(() => {

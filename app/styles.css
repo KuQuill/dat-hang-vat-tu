@@ -274,3 +274,14 @@ th.sortable:hover{color:var(--primary)}
 .wk-bank-review{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start}
 .wk-qr{width:100%;border:1px solid var(--border);border-radius:8px}
 @media (max-width:640px){.wk-bank-review{grid-template-columns:1fr}.wk-rate .row2{grid-template-columns:1fr}}
+
+/* 3 ảnh / công nhân */
+.wk-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wk-slot{border:1px solid var(--border);border-radius:8px;padding:8px;display:grid;gap:6px;align-content:start}
+.wk-slot-h{font-size:13px}
+.wk-slot .btn{justify-self:start}
+.wk-ph{display:inline-block;min-width:22px;text-align:center;font-size:11px;font-weight:700;padding:1px 4px;margin-right:3px;border-radius:5px;border:1px solid var(--border)}
+.wk-ph.ok{background:var(--ok-bg);border-color:transparent}
+.wk-ph.wait{background:var(--warn-bg);border-color:transparent}
+.wk-ph.no{opacity:.35;filter:grayscale(1)}
+@media (max-width:640px){.wk-slots{grid-template-columns:1fr}}
