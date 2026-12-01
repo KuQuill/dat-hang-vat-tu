@@ -129,6 +129,12 @@ export function SupaBackend() {
     updateProposalLine: (id, fields) => rpc('update_proposal_line', { p_line: id, p_fields: fields }),
 
     // Công nhân (012_workers): worker_private chỉ trả dữ liệu cho quản lý / quản trị (RLS)
+    // Trang /congnhan: chỉ cần dự án + tài khoản (không tải PR / kho)
+    async basics() {
+      const [sites, profiles] = await Promise.all([all('sites', '*', q => q.order('code')),
+        all('profiles', 'id,email,full_name,phone,role,site_id,active', q => q.order('full_name'))]);
+      return { sites, profiles };
+    },
     listWorkers: () => all('workers', '*', q => q.order('code')),
     listWorkerPrivate: () => all('worker_private', '*'),
     nextWorkerCode: division => rpc('next_worker_code', { p_division: division || 'Civil' }),

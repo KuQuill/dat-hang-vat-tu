@@ -1,5 +1,5 @@
 // Khởi động ứng dụng: đăng nhập, đồng bộ, khung giao diện, điều hướng, sự kiện
-import { CONFIG, DEMO, KEY, LS, IDB, S, ctx, ACT, VIEWS, INPUTS, hooks, $, esc, fmtDT, isNet, toast, confirmBox, ROLE, modal } from './core.js';
+import { CONFIG, DEMO, KEY, LS, IDB, S, ctx, ACT, VIEWS, INPUTS, hooks, $, esc, fmtDT, isNet, toast, confirmBox, ROLE, modal, canOrder } from './core.js';
 import { SupaBackend } from './backend-supabase.js';
 import { DemoBackend } from './backend-demo.js';
 import './views-order.js';
@@ -7,7 +7,6 @@ import './views-track.js';
 import './views-kho.js';
 import './views-purchase.js';
 import './views-sites.js';
-import './views-workers.js';
 import './pdf.js';
 import './views-users.js';
 import './views-log.js';
@@ -106,6 +105,7 @@ function renderChrome() {
   bu.innerHTML = S.syncing ? '<span class="spin">⟳</span> Đang cập nhật…' : '⟳ Update';
   $('#user-chip').innerHTML = S.user ? `<span class="badge b-blue">${esc(ROLE[(S.profile || {}).role] || '…')}</span>
       <span class="nowrap uname">${esc((S.profile && S.profile.full_name) || S.user.email)}</span>
+      ${canOrder() ? '<a class="btn sm" href="congnhan/" title="Danh sách công nhân, mức lương, tài khoản nhận tiền">👷 Công nhân</a>' : ''}
       <button class="btn sm ghost" data-act="logout" title="Đăng xuất">Đăng xuất</button>` : '';
   if (!$('#lang-slot').firstChild) $('#lang-slot').innerHTML = langBtn();
   const tabs = tabsFor();
@@ -156,9 +156,17 @@ async function doLogin(email, pw) {
     S.user = await ctx.B.signIn(email.trim(), pw || '');
     for (const k of ['prs', 'items', 'deliveries', 'atts']) S[k] = [];
     S.sync = { pr: null, item: null, att: null }; S.batchEdits.clear(); S.expanded.clear(); S.buySel.clear(); S.ver++;
+    if (goNext()) return;
     loadCache(); render();
     await doUpdate(true, true);
   } catch (e) { toast(isNet(e) ? 'Không kết nối được máy chủ' : (/invalid login|invalid credentials/i.test(e.message) ? 'Sai email hoặc mật khẩu' : e.message), 'err'); }
+}
+
+// Đăng nhập từ trang riêng (vd /congnhan → ?next=congnhan): xong thì quay lại trang đó
+function goNext() {
+  const next = new URLSearchParams(location.search).get('next');
+  if (next !== 'congnhan') return false;
+  location.replace('congnhan/'); return true;
 }
 
 Object.assign(ACT, {
@@ -214,6 +222,7 @@ window.addEventListener('offline', renderChrome);
   try { ctx.B = DEMO ? DemoBackend() : SupaBackend(); }
   catch (e) { renderChrome(); $('#view').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
   try { S.user = await ctx.B.session(); } catch { S.user = null; }
+  if (S.user && goNext()) return;
   if (S.user) loadCache();
   render(); initLang();
   if (S.user) doUpdate(false, true);

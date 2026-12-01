@@ -397,6 +397,7 @@ export function DemoBackend() {
     async imageUrls(paths) { return Object.fromEntries(paths.filter(p => db.blobs[p]).map(p => [p, db.blobs[p]])); },
 
     /* ---------- Công nhân (giống 012_workers.sql) ---------- */
+    async basics() { return delay(clone({ sites: db.sites, profiles: db.profiles })); },
     async listWorkers() { return delay(clone(W())); },
     async listWorkerPrivate() { return delay(['manager', 'admin'].includes((me() || {}).role) ? clone(WP()) : []); },
     async nextWorkerCode(division) { req(['site', 'manager', 'admin']); return delay(nextWorkerCode(division)); },
