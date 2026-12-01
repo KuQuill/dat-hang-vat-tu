@@ -128,6 +128,28 @@ export function SupaBackend() {
     updateProposal: (pp, status, note) => rpc('update_proposal', { p_pp: pp, p_status: status, p_note: note || null }),
     updateProposalLine: (id, fields) => rpc('update_proposal_line', { p_line: id, p_fields: fields }),
 
+    // Công nhân (012_workers): worker_private chỉ trả dữ liệu cho quản lý / quản trị (RLS)
+    listWorkers: () => all('workers', '*', q => q.order('code')),
+    listWorkerPrivate: () => all('worker_private', '*'),
+    nextWorkerCode: division => rpc('next_worker_code', { p_division: division || 'Civil' }),
+    saveWorker: p => rpc('save_worker', { p }),
+    reviewWorkerRates: (ids, ok, note) => rpc('review_worker_rates', { p_ids: ids, p_ok: ok, p_note: note || null }),
+    submitWorkerBank: (id, p) => rpc('submit_worker_bank', { p_worker: id, p }),
+    reviewWorkerBank: (id, ok, note) => rpc('review_worker_bank', { p_worker: id, p_ok: ok, p_note: note || null }),
+    importWorkers: rows => rpc('import_workers', { p_rows: rows }),
+    async uploadWorkerFile(blob, folder) {
+      const path = `${folder}/${S.user.id}/${uid()}.jpg`;
+      const { error } = await sb.storage.from('worker-files').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      if (error) throw toErr(error);
+      return path;
+    },
+    async workerFileUrls(paths) {
+      if (!paths.length) return {};
+      const { data, error } = await sb.storage.from('worker-files').createSignedUrls(paths, 3600);
+      if (error) throw toErr(error);
+      return Object.fromEntries((data || []).filter(x => x.signedUrl).map(x => [x.path, x.signedUrl]));
+    },
+
     updateProfile: p => rpc('update_my_profile', { p_full_name: p.full_name, p_phone: p.phone, p_site_code: p.site_code }),
     async adminUsers(body) {
       const { data, error } = await sb.functions.invoke('admin-users', { body });

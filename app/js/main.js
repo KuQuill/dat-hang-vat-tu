@@ -7,6 +7,7 @@ import './views-track.js';
 import './views-kho.js';
 import './views-purchase.js';
 import './views-sites.js';
+import './views-workers.js';
 import './pdf.js';
 import './views-users.js';
 import './views-log.js';

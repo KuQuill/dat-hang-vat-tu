@@ -327,6 +327,14 @@ export function DemoBackend() {
   save();
   const clone = x => JSON.parse(JSON.stringify(x));
   const delay = v => new Promise(r => setTimeout(() => r(v), 100));
+  const W = () => (db.workers = db.workers || []);
+  const WP = () => (db.workerPrivate = db.workerPrivate || []);
+  const nextWorkerCode = division => {
+    const p = /^m/i.test(division || '') ? 'M' : /^[fi]/i.test(division || '') ? 'F' : /^w/i.test(division || '') ? 'W' : 'C';
+    const re = new RegExp('^' + p + '(\\d+)$');
+    const n = W().reduce((m, w) => { const x = re.exec(w.code); return x ? Math.max(m, +x[1]) : m; }, 0) + 1;
+    return p + String(n).padStart(3, '0');
+  };
   // Mô phỏng transaction: lỗi giữa chừng thì khôi phục dữ liệu
   // Nhật ký hoạt động: so sánh dữ liệu trước / sau mỗi thao tác (giống trigger audit trên Supabase)
   const AUD = { sites: 'sites', profiles: 'profiles', workCats: 'work_categories', groups: 'material_groups', subgroups: 'material_subgroups', materials: 'materials',
@@ -387,6 +395,97 @@ export function DemoBackend() {
       const path = `${u.id}/${uid()}.jpg`; db.blobs[path] = await blobToDataURL(await compressImage(blob, 800, 0.6)); save(); return path;
     },
     async imageUrls(paths) { return Object.fromEntries(paths.filter(p => db.blobs[p]).map(p => [p, db.blobs[p]])); },
+
+    /* ---------- Công nhân (giống 012_workers.sql) ---------- */
+    async listWorkers() { return delay(clone(W())); },
+    async listWorkerPrivate() { return delay(['manager', 'admin'].includes((me() || {}).role) ? clone(WP()) : []); },
+    async nextWorkerCode(division) { req(['site', 'manager', 'admin']); return delay(nextWorkerCode(division)); },
+    saveWorker: p => tx(() => {
+      const u = req(['site', 'manager', 'admin']); const mgr = ['manager', 'admin'].includes(u.role);
+      const rate = p.daily_rate === '' || p.daily_rate == null ? null : Number(p.daily_rate);
+      const cur = p.currency ? String(p.currency).toUpperCase() : null;
+      if (!String(p.full_name || '').trim()) fail('Nhập họ tên công nhân');
+      if (rate != null && !(rate > 0)) fail('Mức lương / ngày phải lớn hơn 0');
+      if (rate != null && !cur) fail('Chọn tiền tệ (USD / VND / KHR)');
+      const projects = (p.projects || []).map(x => String(x).trim().toUpperCase()).filter(Boolean);
+      let w;
+      if (!p.id) {
+        const code = String(p.code || '').trim().toUpperCase() || nextWorkerCode(p.division);
+        if (!/^[A-Z0-9-]{2,12}$/.test(code)) fail('Mã số chỉ gồm chữ, số, gạch ngang (2–12 ký tự)');
+        if (W().some(x => x.code === code)) fail(`Mã số ${code} đã có`);
+        w = { id: uid(), code, full_name: p.full_name.trim(), division: p.division || 'Civil', position: p.position || null, team_leader: p.team_leader || null,
+              daily_rate: null, currency: null, approval_date: null, approval_ref: null, status: p.status || 'Active', payment_method: p.payment_method || 'Cash',
+              projects, face_path: p.face_path || null, face_link: null, note: p.note || null, rate_status: 'approved', proposed_rate: null, proposed_currency: null,
+              created_by: u.id, created_at: now(), updated_at: now() };
+        W().push(w);
+      } else {
+        w = W().find(x => x.id === p.id) || fail('Không tìm thấy công nhân');
+        Object.assign(w, { full_name: p.full_name.trim(), division: p.division || w.division, position: p.position || null, team_leader: p.team_leader || null,
+          projects, status: p.status || w.status, payment_method: p.payment_method || w.payment_method, face_path: p.face_path || w.face_path, note: p.note || null, updated_at: now() });
+      }
+      if (rate != null && (w.daily_rate !== rate || w.currency !== cur)) {
+        if (mgr) Object.assign(w, { daily_rate: rate, currency: cur, approval_date: todayISO(), rate_status: 'approved', proposed_rate: null, proposed_currency: null, reviewed_by: u.id, reviewed_at: now(), review_note: p.rate_note || null });
+        else Object.assign(w, { rate_status: 'pending', proposed_rate: rate, proposed_currency: cur, proposed_by: u.id, proposed_at: now(), proposal_note: p.rate_note || null });
+      }
+      return w.id;
+    }),
+    reviewWorkerRates: (ids, ok, note) => tx(() => {
+      const u = req(['manager', 'admin']); if (!ids.length) fail('Chưa chọn công nhân nào');
+      let ref = null;
+      if (ok) {
+        const k = 'WR' + todayISO().slice(0, 4); db.counters[k] = (db.counters[k] || 0) + 1;
+        ref = todayISO().slice(2).replace(/-/g, '') + '.MKC.WR.' + db.counters[k];
+        for (const w of W().filter(x => ids.includes(x.id) && x.rate_status === 'pending'))
+          Object.assign(w, { daily_rate: w.proposed_rate, currency: w.proposed_currency, approval_date: todayISO(), approval_ref: ref, rate_status: 'approved', reviewed_by: u.id, reviewed_at: now(), review_note: note || null, proposed_rate: null, proposed_currency: null });
+      } else {
+        if (!String(note || '').trim()) fail('Nhập lý do từ chối');
+        for (const w of W().filter(x => ids.includes(x.id) && x.rate_status === 'pending')) Object.assign(w, { rate_status: 'rejected', reviewed_by: u.id, reviewed_at: now(), review_note: note });
+      }
+      return ref;
+    }),
+    submitWorkerBank: (id, p) => tx(() => {
+      const u = req(['site', 'manager', 'admin']);
+      const w = W().find(x => x.id === id) || fail('Không tìm thấy công nhân');
+      let r = WP().find(x => x.worker_id === id); if (!r) { r = { worker_id: id, bank_status: 'none' }; WP().push(r); }
+      if (p.id_photo_path) r.id_photo_path = p.id_photo_path;
+      const b = { bank_name: p.bank_name || undefined, account_no: String(p.account_no || '').replace(/\s/g, '') || undefined,
+                  account_holder: String(p.account_holder || '').trim().toUpperCase() || undefined, qr_path: p.qr_path || undefined, qr_payload: p.qr_payload || undefined, warnings: p.warnings };
+      if (b.bank_name || b.account_no || b.qr_path) {
+        if (!b.account_no && !b.qr_path) fail('Nhập số tài khoản hoặc tải ảnh QR');
+        if (['manager', 'admin'].includes(u.role)) { Object.assign(r, { bank_name: b.bank_name, account_no: b.account_no, account_holder: b.account_holder, qr_path: b.qr_path || r.qr_path, qr_payload: b.qr_payload || r.qr_payload, bank_status: 'approved', pending: null, reviewed_by: u.id, reviewed_at: now() }); w.payment_method = 'Bank'; }
+        else Object.assign(r, { pending: clone(b), bank_status: 'pending', submitted_by: u.id, submitted_at: now() });
+      }
+    }),
+    reviewWorkerBank: (id, ok, note) => tx(() => {
+      const u = req(['manager', 'admin']);
+      const r = WP().find(x => x.worker_id === id); if (!r || r.bank_status !== 'pending' || !r.pending) fail('Không có tài khoản nào đang chờ duyệt');
+      if (ok) { const { warnings, ...b } = r.pending; Object.assign(r, b, { bank_status: 'approved', pending: null, reviewed_by: u.id, reviewed_at: now(), review_note: note || null }); W().find(x => x.id === id).payment_method = 'Bank'; }
+      else { if (!String(note || '').trim()) fail('Nhập lý do từ chối'); Object.assign(r, { bank_status: 'rejected', reviewed_by: u.id, reviewed_at: now(), review_note: note }); }
+    }),
+    importWorkers: rows => tx(() => {
+      const u = req(['admin']); let added = 0, updated = 0;
+      for (const r of rows) {
+        const code = String(r.code || '').trim().toUpperCase(); if (!code || !String(r.full_name || '').trim()) continue;
+        let w = W().find(x => x.code === code);
+        if (!w) { w = { id: uid(), code, created_by: u.id, created_at: now(), rate_status: 'approved' }; W().push(w); added++; } else updated++;
+        Object.assign(w, { full_name: r.full_name.trim(), division: r.division || 'Civil', position: r.position || null, team_leader: r.team_leader || null,
+          daily_rate: r.daily_rate === '' || r.daily_rate == null ? null : Number(r.daily_rate), currency: r.currency ? String(r.currency).toUpperCase() : null,
+          approval_date: r.approval_date || null, status: /^resign/i.test(r.status || '') ? 'Resigned' : 'Active', payment_method: /^bank$/i.test(r.payment_method || '') ? 'Bank' : 'Cash',
+          face_link: r.face_link || null, projects: (r.projects || []).map(x => String(x).trim().toUpperCase()).filter(Boolean), rate_status: 'approved', updated_at: now() });
+        let pr = WP().find(x => x.worker_id === w.id); if (!pr) { pr = { worker_id: w.id }; WP().push(pr); }
+        Object.assign(pr, { bank_name: r.bank_name || null, account_no: r.account_no || null, account_holder: r.account_holder || null, qr_link: r.qr_link || null,
+          id_photo_link: r.id_photo_link || null, bank_status: r.account_no || r.qr_link ? 'approved' : 'none' });
+      }
+      return { added, updated };
+    }),
+    async uploadWorkerFile(blob, folder) {
+      const u = me() || fail('Bạn chưa đăng nhập');
+      const path = `${folder}/${u.id}/${uid()}.jpg`; db.blobs[path] = await blobToDataURL(await compressImage(blob, 800, 0.6)); save(); return path;
+    },
+    async workerFileUrls(paths) {
+      const mgr = ['manager', 'admin'].includes((me() || {}).role);
+      return Object.fromEntries(paths.filter(p => db.blobs[p] && (mgr || p.startsWith('faces/'))).map(p => [p, db.blobs[p]]));
+    },
 
     createPR: p => tx(() => {
       const u = req(['site', 'manager', 'admin']);

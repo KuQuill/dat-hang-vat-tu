@@ -256,3 +256,21 @@ tr.fam td{background:color-mix(in srgb,var(--c) 7%,transparent)}
 th.sortable{cursor:pointer;white-space:nowrap;user-select:none}
 th.sortable:hover{color:var(--primary)}
 .guess{font-style:italic;opacity:.8}
+
+/* ---------- Công nhân (views-workers.js) ---------- */
+.btn.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn)}
+.wk-filters{flex-wrap:wrap;gap:8px}
+.wk-filters > select,.wk-filters > input{width:auto;flex:0 1 auto;min-width:0}
+.wk-filters > input{flex:1 1 200px;max-width:280px}
+.wk-table td{vertical-align:top}
+.wk-proj-pick{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 0}
+.wk-proj-pick .chk{display:inline-flex;align-items:center;gap:4px;font-weight:400}
+.wk-proj-pick .chk input{width:auto}
+.wk-rate{border:1px solid var(--border);border-radius:8px;padding:8px 10px;display:grid;gap:6px}
+.wk-rate legend{font-weight:600;padding:0 4px}
+.wk-rate .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wk-rate label{display:grid;gap:4px}
+.wk-thumb{height:42px;vertical-align:middle;border-radius:4px;border:1px solid var(--border)}
+.wk-bank-review{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start}
+.wk-qr{width:100%;border:1px solid var(--border);border-radius:8px}
+@media (max-width:640px){.wk-bank-review{grid-template-columns:1fr}.wk-rate .row2{grid-template-columns:1fr}}
