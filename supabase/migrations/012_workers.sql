@@ -96,7 +96,7 @@ create policy "worker_files_doc_rieng" on storage.objects for select to authenti
 -- Hàm ghi
 -- ---------------------------------------------------------------------
 create or replace function app.worker_prefix(p_division text) returns text
-language sql immutable as $$
+language sql immutable set search_path = public as $$
   select case upper(left(coalesce(p_division, ''), 1)) when 'M' then 'M' when 'F' then 'F' when 'I' then 'F' when 'W' then 'W' else 'C' end
 $$;
 
