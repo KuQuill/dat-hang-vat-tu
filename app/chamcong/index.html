@@ -128,7 +128,7 @@ td.pend input{background:#FFF6D6}
 .pt .dc{width:27px;min-width:27px;text-align:center}
 .pt .dc input{text-align:center;padding:5px 0;font-size:12px}
 .pt .sun{background:var(--sun)}
-.pt th.sun{background:#F3E7B3}.pt .hol{background:#FBE1DB}.pt th.hol{background:#F2B8AB;color:#7A2414}.hols{display:flex;flex-wrap:wrap;gap:4px}.hchip{min-width:34px;padding:3px 4px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font:inherit;font-size:12px;line-height:1.1;text-align:center}.hchip small{display:block;font-size:10px;color:var(--muted)}.hchip.sun{background:var(--sun)}.hchip.on{background:#C0392B;border-color:#C0392B;color:#fff;font-weight:700}.hchip.on small{color:#fff}
+.pt th.sun{background:#F3E7B3}.pt td.lun{background-image:linear-gradient(225deg,#E67E22 8px,transparent 8px);-webkit-print-color-adjust:exact;print-color-adjust:exact}.pt .hol{background:#FBE1DB}.pt th.hol{background:#F2B8AB;color:#7A2414}.hols{display:flex;flex-wrap:wrap;gap:4px}.hchip{min-width:34px;padding:3px 4px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font:inherit;font-size:12px;line-height:1.1;text-align:center}.hchip small{display:block;font-size:10px;color:var(--muted)}.hchip.sun{background:var(--sun)}.hchip.on{background:#C0392B;border-color:#C0392B;color:#fff;font-weight:700}.hchip.on small{color:#fff}
 .pt td.sticky,.pt th.sticky{position:sticky;background:#fff;z-index:2}
 .pt th.sticky{background:var(--tint)}
 .pt tr.grp td,.pt tr.sub td,.pt tr.tot td,.pt tr.addrow td{position:static}
@@ -498,6 +498,7 @@ td.mlc label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;white
 </dialog>
 <dialog id="dlgDay"><h3 id="dayT"></h3>
   <div id="dayVW"><label class="lb">Công / Day</label><div class="chips" id="dayV"></div><p class="miss ask" id="dayShQ">0.5 công: chọn ca <b>Sáng (S)</b> hay <b>Chiều (C)</b> / Half day: morning or afternoon?</p></div>
+  <div id="dayLuW"><label class="lb">Tăng ca xuyên trưa (hỗ trợ tiền cơm) / Worked through lunch (meal allowance)</label><div class="chips" id="dayLu"></div></div>
   <div id="dayLW"><label class="lb">Nơi làm việc / Location</label><div class="chips" id="dayL"></div></div>
   <div id="dayPW"><label class="lb" id="dayPL">Dự án / Project</label><div class="chips" id="dayP1"></div></div>
   <div id="dayHalf"><p class="miss" id="dayQ">Ca còn lại (0.5 công) có làm dự án khác không? / Did the other half-day go to another project?</p><div class="chips" id="dayP2"></div></div>
@@ -629,6 +630,9 @@ function paySheetHTML(src){const W=src==='ws',K=x=>W?'ws.'+x:x,f=(l,a)=>`<div cl
     ${W?'':f('PC tăng ca (USD) / OT allow. (USD)','type="text" inputmode="decimal" class="money" data-m="otAllow.USD"')}
     ${W?'':f('PC tăng ca (VND) / OT allow. (VND)','type="text" inputmode="decimal" class="money" data-m="otAllow.VND"')}
     ${W?'':f('PC tăng ca (Riel) / OT allow. (Riel)','type="text" inputmode="decimal" class="money" data-m="otAllow.KHR"')}
+    ${W?'':f('Cơm xuyên trưa / lần (USD) / Lunch-through meal (USD)','type="text" inputmode="decimal" class="money" data-m="lunchAllow.USD"')}
+    ${W?'':f('Cơm xuyên trưa / lần (VND) / Lunch-through meal (VND)','type="text" inputmode="decimal" class="money" data-m="lunchAllow.VND"')}
+    ${W?'':f('Cơm xuyên trưa / lần (Riel) / Lunch-through meal (Riel)','type="text" inputmode="decimal" class="money" data-m="lunchAllow.KHR"')}
     ${W?'':f('Tiền cơm chung / công (USD) – mức riêng điền ở bảng / Default meal per day (USD)','type="text" inputmode="decimal" class="money" data-m="siteMeal.USD"')}
     ${W?'':f('Tiền cơm chung / công (VND) – mức riêng điền ở bảng / Default meal per day (VND)','type="text" inputmode="decimal" class="money" data-m="siteMeal.VND"')}
     ${W?'':f('Tiền cơm chung / công (Riel) – mức riêng điền ở bảng / Default meal per day (Riel)','type="text" inputmode="decimal" class="money" data-m="siteMeal.KHR"')}
@@ -641,7 +645,7 @@ function paySheetHTML(src){const W=src==='ws',K=x=>W?'ws.'+x:x,f=(l,a)=>`<div cl
   <div class="tw projw"><table class="projTbl"></table></div>
   <button class="add no-print" id="addProj">+ Thêm dự án / Add project</button>`:''}
   ${W?'':`<details class="divbox no-print"><summary>Mảng / Divisions – bấm để thêm, sửa, xoá mảng (mỗi mảng 1 phần chấm công) / click to add, rename, delete</summary><div class="tw divmgr"><table id="tDiv"></table></div><button class="add" id="addDiv">+ Thêm mảng / Add division</button></details>`}
-  <h3 class="sec">Attendance &amp; payroll <span class="vn">Chấm công &amp; lương – nhập 1 = cả ngày, S = 0.5 sáng, C = 0.5 chiều${W?', F = chỉ tiền cơm':''} / 1 = full day, S = morning, C = afternoon${W?', F = meal only':''}</span></h3>
+  <h3 class="sec">Attendance &amp; payroll <span class="vn">Chấm công &amp; lương – nhập 1 = cả ngày, S = 0.5 sáng, C = 0.5 chiều${W?', F = chỉ tiền cơm':''} / 1 = full day, S = morning, C = afternoon${W?', F = meal only':''}${W?'':' · Nhấp đúp ô công → đánh dấu tăng ca xuyên trưa (góc cam ◥) / double-click a day → worked through lunch'}</span></h3>
   ${W?'<div class="brush no-print"></div><div class="locbar no-print"></div><div class="selbar no-print"></div>':''}
   <div class="nsbar no-print"></div>
   <div class="tw" id="${W?'tWwrap':'t2wrap'}"><table class="pt" id="${W?'tW':'t2'}"></table></div>
@@ -733,8 +737,8 @@ const blankSign=()=>({s1:{prep:'NGUYỄN ĐÌNH QUỐC VŨ',prepDate:'',appr:'Ng
 const blankWorker=o=>({id:uid(),code:'',name:'',group:'',lead:'',pos:'',rate:'',curr:'USD',approved:'',status:'active',img:null,imgFull:false,face:null,faceFull:false,
   payMethod:'cash',bankName:'',bankAcc:'',bankHolder:'',qr:null,qrUrl:'',faceUrl:'',idUrl:'',projs:'',inCsv:true,...o});
 function fresh(seed=true){
-  const S={v:2,meta:{project:'CAO SU MEKONG',pcode:'',wrNo:'1',wrDate:'2026-09-15',plNo:'1',reportDate:'2026-09-15',start:'2026-09-01',days:15,hoursDay:8,otMult:1.5,otThr:3,otAllow:{USD:1,VND:25000,KHR:4000},siteMeal:{USD:1,VND:25000,KHR:4000},siteMealPos:'Tài xế, Lái xe, Driver',showOT:false,rev:'1',otMultSun:2,sunAll:false,otMultHol:2,holAll:true,hol:[],wsCode:'MKD',wsRev:'1',wsName:'MEKONG DECOR',meal:{rate:4,curr:'USD',mode:'present'},ws:{hoursDay:8,otMult:1.5,otThr:3,otAllow:{USD:1,VND:25000,KHR:4000}}},
-    workers:[],pay:[],att:{},ot:{},adv:{},rem:{},mlOn:{},mlRate:{},note:'',logo:null,tab:2,f1:'all',lang:'vi',groups:DEF_GROUPS.map(g=>({...g})),projects:blankProjects(),projV:2,wsBrush:'p1',wp:{},wpo:{},wl:{},sh:{},fd:{},imp:null,impLog:[],gs:'',wsLoc:'ws',note2:'',cashier:{name:'',bankName:'',bankAcc:'',bankHolder:'',qr:null},sign:blankSign()};
+  const S={v:2,meta:{project:'CAO SU MEKONG',pcode:'',wrNo:'1',wrDate:'2026-09-15',plNo:'1',reportDate:'2026-09-15',start:'2026-09-01',days:15,hoursDay:8,otMult:1.5,otThr:3,otAllow:{USD:1,VND:25000,KHR:4000},siteMeal:{USD:1,VND:25000,KHR:4000},siteMealPos:'Tài xế, Lái xe, Driver',showOT:false,rev:'1',otMultSun:2,sunAll:false,otMultHol:2,holAll:true,hol:[],lunchAllow:{USD:1,VND:25000,KHR:4000},wsCode:'MKD',wsRev:'1',wsName:'MEKONG DECOR',meal:{rate:4,curr:'USD',mode:'present'},ws:{hoursDay:8,otMult:1.5,otThr:3,otAllow:{USD:1,VND:25000,KHR:4000}}},
+    workers:[],pay:[],att:{},ot:{},adv:{},rem:{},mlOn:{},mlRate:{},lu:{},note:'',logo:null,tab:2,f1:'all',lang:'vi',groups:DEF_GROUPS.map(g=>({...g})),projects:blankProjects(),projV:2,wsBrush:'p1',wp:{},wpo:{},wl:{},sh:{},fd:{},imp:null,impLog:[],gs:'',wsLoc:'ws',note2:'',cashier:{name:'',bankName:'',bankAcc:'',bankHolder:'',qr:null},sign:blankSign()};
   if(seed)SEED.forEach(r=>{const w=blankWorker({code:r[0],name:r[1],group:r[2],lead:r[3],pos:r[4],rate:r[5]});S.workers.push(w);
     const rid=uid();S.pay.push({rid,wid:w.id,g:w.group});S.att[rid]=Array.from({length:MAXD},(_,i)=>r[6][i]?String(r[6][i]):'')});
   return S;
@@ -756,7 +760,7 @@ if(!S)S=fresh();
 function migrate(){const f=fresh(false);for(const k in f)if(S[k]===undefined)S[k]=f[k];
   if(!S.meta.ws){const oa=typeof S.meta.otAllow==='object'&&S.meta.otAllow?{...S.meta.otAllow}:{USD:1,VND:25000,KHR:4000};S.meta.ws={hoursDay:S.meta.hoursDay??8,otMult:S.meta.otMult??1.5,otThr:S.meta.otThr??3,otAllow:oa}}
   for(const k in f.meta)if(S.meta[k]===undefined)S.meta[k]=f.meta[k];
-  if(!Array.isArray(S.meta.hol))S.meta.hol=[];if(!S.mlOn||typeof S.mlOn!=='object')S.mlOn={};if(!S.mlRate||typeof S.mlRate!=='object')S.mlRate={};if(S.meta.siteMealPos===undefined)S.meta.siteMealPos='Tài xế, Lái xe, Driver';
+  if(!Array.isArray(S.meta.hol))S.meta.hol=[];if(!S.lu||typeof S.lu!=='object')S.lu={};if(!S.mlOn||typeof S.mlOn!=='object')S.mlOn={};if(!S.mlRate||typeof S.mlRate!=='object')S.mlRate={};if(S.meta.siteMealPos===undefined)S.meta.siteMealPos='Tài xế, Lái xe, Driver';
   {const d={USD:1,VND:25000,KHR:4000},o=S.meta.siteMeal=(typeof S.meta.siteMeal==='object'&&S.meta.siteMeal)||{};CURR.forEach(c=>{if(o[c.k]===undefined)o[c.k]=d[c.k]})}
   if(typeof S.meta.otAllow!=='object'||!S.meta.otAllow)S.meta.otAllow={USD:1,VND:25000,KHR:4000};
   else{const d={USD:1,VND:25000,KHR:4000};CURR.forEach(c=>{if(S.meta.otAllow[c.k]===undefined)S.meta.otAllow[c.k]=d[c.k]})}
@@ -771,6 +775,7 @@ function migrate(){const f=fresh(false);for(const k in f)if(S[k]===undefined)S[k
   S.pay.forEach(r=>{att(r.rid);ot(r.rid)})}
 const att=id=>S.att[id]||(S.att[id]=Array(MAXD).fill(''));
 const ot=id=>S.ot[id]||(S.ot[id]=Array(MAXD).fill(''));
+const lu=id=>S.lu[id]||(S.lu[id]=Array(MAXD).fill(''));// tăng ca xuyên trưa (sheet ①) / worked through lunch
 migrate();
 const wk=id=>S.workers.find(w=>w.id===id);
 const ND=()=>Math.min(MAXD,Math.max(1,Math.round(num(S.meta.days))||15));
@@ -796,18 +801,18 @@ const rowGroup=r=>{const w=wk(r.wid);return w&&w.group?w.group:r.g};
 function calc(r){
   const n=ND(),w=wk(r.wid),A=att(r.rid),O=ot(r.rid),WS=srcOf(r)==='ws',M=WS?S.meta.ws:S.meta,thr=num(M.otThr),d=dates(),
     noSun=WS&&!!w&&NOSUN.includes(w.pos),mN=num(M.otMult),mS=WS&&!noSun?num(S.meta.otMultSun):mN,sunAll=WS&&!noSun&&!!S.meta.sunAll,mH=num(S.meta.otMultHol)||mN,holAll=!!S.meta.holAll,hd=Math.max(1,num(M.hoursDay));
-  const curr=(w&&w.curr)||'USD',rate=num(w&&w.rate),oaRate=num((M.otAllow||{})[curr]),mlRate=WS||!mealOn(w)?0:mealRateOf(w,curr),PW=WS?wp(r.rid):null,PO=WS?wpo(r.rid):null;
-  let wd=0,oh=0,od=0,sal=0,otsal=0,oa=0,ohs=0,wds=0,ohh=0,wdh=0;const pj={};
+  const curr=(w&&w.curr)||'USD',rate=num(w&&w.rate),oaRate=num((M.otAllow||{})[curr]),luRate=WS?0:num((S.meta.lunchAllow||{})[curr]),LU=WS?null:lu(r.rid),mlRate=WS||!mealOn(w)?0:mealRateOf(w,curr),PW=WS?wp(r.rid):null,PO=WS?wpo(r.rid):null;
+  let wd=0,oh=0,od=0,sal=0,otsal=0,oa=0,ohs=0,wds=0,ohh=0,wdh=0,ld=0;const pj={};
   for(let i=0;i<n;i++){const a=num(A[i]),o=num(O[i]);if(!a&&!o)continue;const sun=dow(d[i])===0,hol=isHol(d[i]);
     // Công trường: OT mọi ngày × hệ số OT. Xưởng: OT ngày CN × hệ số CN / Site: one OT multiplier. Workshop: Sunday OT multiplier
     const ds=a*rate*(hol?(holAll?mH:1):sun&&sunAll?mS:1),dot=o*rate/hd*(hol?mH:sun?mS:mN),doa=!WS&&o>0&&o>=thr?oaRate:0;// xưởng không có PC tăng ca / no OT allowance in workshop
-    wd+=a;oh+=o;if(!WS&&o>0&&o>=thr)od++;sal+=ds;otsal+=dot;oa+=doa;if(hol){ohh+=o;wdh+=a}else if(sun){ohs+=o;wds+=a}
+    wd+=a;oh+=o;if(!WS&&o>0&&o>=thr)od++;if(!WS&&LU[i]==='1')ld++;sal+=ds;otsal+=dot;oa+=doa;if(hol){ohh+=o;wdh+=a}else if(sun){ohs+=o;wds+=a}
     if(WS){const add=(p,dd,hh,cc)=>{const k=projOf(p)?p:'';const x=pj[k]||(pj[k]={days:0,oh:0,cost:0});x.days+=dd;x.oh+=hh;x.cost+=cc};
       const v=(PW[i]||'').split('|'),sh=v.length===2?[[v[0],.5],[v[1],.5]]:[[v[0],1]];
       if(a)sh.forEach(([p,f])=>add(p,a*f,0,ds*f));
       if(o){if(PO[i])add(PO[i],0,o,dot);else if(a)sh.forEach(([p,f])=>add(p,0,o*f,dot*f));else add('',0,o,dot)}}}
-  const ml=wd*mlRate,adv=num(S.adv[r.rid]),tot=sal+otsal+oa+ml-adv;// Hỗ trợ tiền cơm công trường: 1 công = 1 suất, ½ công = ½ suất / site meal: per day worked
-  return{wd,oh,od,sal,otsal,adv,oa,ml,mlRate,tot,curr,ohs,wds,ohh,wdh,pj,noSun};
+  const ml=wd*mlRate,luA=ld*luRate,adv=num(S.adv[r.rid]),tot=sal+otsal+oa+ml+luA-adv;// Hỗ trợ tiền cơm công trường: 1 công = 1 suất, ½ công = ½ suất / site meal: per day worked
+  return{wd,oh,od,sal,otsal,adv,oa,ml,mlRate,lu:luA,ld,luRate,tot,curr,ohs,wds,ohh,wdh,pj,noSun};
 }
 const ROM=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX'];
 
@@ -899,21 +904,21 @@ let KIND='screen';
 function render2(kind='screen',src='site'){
   KIND=kind;const WS=src==='ws',P=kind!=='screen',pay=kind==='pay',d=dates(),n=d.length,showDays=!pay,showOT=!!S.meta.showOT&&!pay,showRate=!pay;
   rowsOf('site').forEach(r=>{const w=wk(r.wid);if(w&&w.group)r.g=w.group});
-  const HR=showDays?3:2,C=(WS?6:5)+(showRate?1:0)+(showDays?n:0)+(showOT?n:0)+2+(WS?4:6)+1+(pay?1:0)+(P?0:1);
+  const HR=showDays?3:2,C=(WS?6:5)+(showRate?1:0)+(showDays?n:0)+(showOT?n:0)+2+(WS?4:7)+1+(pay?1:0)+(P?0:1);
   const sunC=i=>(dow(d[i])===0?' sun':'')+(isHol(d[i])?' hol':'');
   const dTh=()=>d.map((_,i)=>`<th class="dc${sunC(i)}">${+d[i].slice(8)}</th>`).join(''), wTh=()=>d.map((_,i)=>`<th class="dc${sunC(i)}">${WD[dow(d[i])]}</th>`).join('');
   const th=(vn,en,cls='')=>`<th rowspan="${HR}"${cls?` class="${cls}"`:''}>${vn}<small>${en}</small></th>`;
   let head=`<thead><tr><th rowspan="${HR}" class="sticky c1">No.</th>${th('Mã số','Code','sticky c2')}${th('Họ tên','Full name','sticky c3')}${th('Tổ trưởng','Team leader')}${th('Chức vụ','Position')}${WS?th('Nơi làm việc','Days: workshop / ▲ project'):''}${showRate?th('Lương','Daily rate'):''}
     ${showDays?`<th colspan="${n}">WORKING TIME · NGÀY CÔNG ${periodLabel()}</th>`:''}${showOT?`<th colspan="${n}">OVERTIME · TĂNG CA (giờ / hours)</th>`:''}<th colspan="2">TOTAL TIME · TỔNG</th>
-    ${th('Lương','Salary')}${th('Lương OT','OT pay')}${th('Tạm ứng','Advance')}${WS?'':th('PC tăng ca','OT allowance')}${WS?'':th('Tiền cơm','Meal allow.')}${th('Thành tiền','Amount')}${th('Ghi chú','Remark')}${pay?th('Ký nhận','Received by','k-sign'):''}${P?'':`<th rowspan="${HR}" class="del"></th>`}</tr>
+    ${th('Lương','Salary')}${th('Lương OT','OT pay')}${th('Tạm ứng','Advance')}${WS?'':th('PC tăng ca','OT allowance')}${WS?'':th('Tiền cơm','Meal allow.')}${WS?'':th('Cơm xuyên trưa','Lunch-through meal')}${th('Thành tiền','Amount')}${th('Ghi chú','Remark')}${pay?th('Ký nhận','Received by','k-sign'):''}${P?'':`<th rowspan="${HR}" class="del"></th>`}</tr>
     <tr>${showDays?dTh():''}${showOT?dTh():''}<th rowspan="${HR-1}">Công<small>Days</small></th><th rowspan="${HR-1}">OT<small>hours</small></th></tr>
     ${showDays?`<tr>${wTh()}${showOT?wTh():''}</tr>`:''}</thead>`;
   const cell=(k,rid,i,v)=>{const A=k==='a',pj=WS&&A,po=WS&&k==='o',st=pj?cellBg(rid,i):po?otBg(rid,i):'',has=A?num(att(rid)[i]):num(v);if(A)v=dispAtt(rid,i);
-    const tt=pj?cellTip(rid,i):po?otTip(rid,i):A?(SHIFT_TIP[v]||''):'',ac=(pj&&isAtp(rid,i)?' atp':'')+(A?cellCls(rid,i):'');
+    const tt=pj?cellTip(rid,i):po?otTip(rid,i):A?(SHIFT_TIP[v]||''):'',ac=(pj&&isAtp(rid,i)?' atp':'')+(A?cellCls(rid,i):'')+(A&&!WS&&lu(rid)[i]==='1'?' lun':'');
     return P?`<td class="dc${sunC(i)}${ac}" style="${st}">${esc(v)}${pj&&has?codeTag(rid,i):po&&has?otCode(rid,i):''}</td>`
       :`<td class="dc${sunC(i)}${ac}" style="${st}" title="${esc(tt)}"><input class="cell${pj?' wcell':po?' wocell':A?' scell':''}" ${A?'autocapitalize="characters"':'inputmode="decimal"'} data-${k}="${rid}:${i}" value="${esc(v)}" aria-label="${A?'Công / Day':'OT'} ${i+1}"></td>`};
   const inp=(k,rid)=>P?`<td class="${k==='rem'?'t':'n'}" data-noi18n>${k==='rem'?`<div class="remx">${esc(S.rem[rid]||'')}</div>`:fmtCur((wk((S.pay.find(x=>x.rid===rid)||{}).wid)||{}).curr||'USD',num(S[k][rid]))}</td>`:`<td class="fx"><input ${k==='rem'?'':'type="text" inputmode="decimal" class="money"'} data-x="${k}:${rid}" value="${esc(k==='rem'?(S[k][rid]??''):fmtIn(S[k][rid]))}" ${k==='rem'?'style="min-width:90px;text-align:left;width:100%"':''} aria-label="${k}"></td>`;
-  const MONEYK=WS?['sal','otsal','adv','tot']:['sal','otsal','adv','oa','ml','tot'],ALL=rowsOf(src);
+  const MONEYK=WS?['sal','otsal','adv','tot']:['sal','otsal','adv','oa','ml','lu','tot'],ALL=rowsOf(src);
   let body='',no=0;
   groupsOf(src).forEach((G,gi)=>{
     const rows=ALL.filter(r=>inGroup(r,G));if(P&&!rows.length)return;
@@ -925,7 +930,7 @@ function render2(kind='screen',src='site'){
       <td class="t" data-wf="${rid}:lead" data-noi18n></td><td class="t" data-wf="${rid}:pos"></td>${WS?locCell(r,P):''}${showRate?`<td class="n" data-wf="${rid}:rate"></td>`:''}
       ${showDays?d.map((_,i)=>cell('a',rid,i,att(rid)[i])).join(''):''}${showOT?d.map((_,i)=>cell('o',rid,i,ot(rid)[i])).join(''):''}
       <td class="calc" data-c="wd:${rid}"></td><td class="calc" data-c="oh:${rid}"></td><td class="calc" data-c="sal:${rid}"></td><td class="calc" data-c="otsal:${rid}"></td>
-      ${inp('adv',rid)}${WS?'':`<td class="calc" data-c="oa:${rid}"></td>${P?`<td class="calc" data-c="ml:${rid}"></td>`:`<td class="calc mlc"><label title="Tích = công nhân này được tiền cơm / tick = gets meal allowance"><input type="checkbox" data-mlon="${rid}"> <span data-c="ml:${rid}"></span></label><input class="mlr money" data-mlr="${rid}" inputmode="decimal" aria-label="Tiền cơm / ngày của người này / Meal per day for this worker"></td>`}`}<td class="calc" data-c="tot:${rid}"></td>${inp('rem',rid)}
+      ${inp('adv',rid)}${WS?'':`<td class="calc" data-c="oa:${rid}"></td>${P?`<td class="calc" data-c="ml:${rid}"></td>`:`<td class="calc mlc"><label title="Tích = công nhân này được tiền cơm / tick = gets meal allowance"><input type="checkbox" data-mlon="${rid}"> <span data-c="ml:${rid}"></span></label><input class="mlr money" data-mlr="${rid}" inputmode="decimal" aria-label="Tiền cơm / ngày của người này / Meal per day for this worker"></td>`}<td class="calc" data-c="lu:${rid}"></td>`}<td class="calc" data-c="tot:${rid}"></td>${inp('rem',rid)}
       ${pay?'<td class="k-sign"></td>':''}${P?'':`<td class="del">${WS&&no>1?`<button type="button" data-cpy="${rid}" title="Chép công &amp; dự án từ dòng trên / Copy days &amp; projects from the row above">⤒</button>`:''}<button type="button" data-delr="${rid}" aria-label="Xoá dòng / Remove row">×</button></td>`}</tr>`});
     if(!P)body+=`<tr class="addrow"><td colspan="${C}"><button class="add stk" type="button" data-addr="${G.k}" data-addsrc="${src}">+ Thêm công nhân${G.k==='_ALL'?'':' '+G.k} / Add ${G.k==='_ALL'?'':G.k+' '}worker</button></td></tr>`;
     if(rows.length)body+=`<tr class="sub"><td colspan="${WS?6:5}" class="l">TỔNG / SUBTOTAL${G.k==='_ALL'?'':' – '+G.k.toUpperCase()}</td>${showRate?'<td></td>':''}${showDays?d.map((_,i)=>`<td data-s="d:${gi}:${i}"></td>`).join(''):''}${showOT?d.map((_,i)=>`<td data-s="o:${gi}:${i}"></td>`).join(''):''}
@@ -950,7 +955,7 @@ function refresh2(src='site'){
     td.innerHTML=!w?'':k==='rate'?(num(w.rate)?fmtCur(w.curr,num(w.rate)):'-'):k==='pos'?`${esc(w.pos)}${posEN(w.pos)?`<small>${posEN(w.pos)}</small>`:''}`:esc(w[k]||'')});
   rqa(src,'[data-wl]').forEach(td=>{const rid=td.dataset.wl;let x=0,p=0,f=0;for(let i=0;i<n;i++){if(num(att(rid)[i])){if(wl(rid)[i]==='p')p++;else x++}else if(fdf(rid)[i]==='1')f++}td.innerHTML=x||p||f?`Xưởng ${x}<small>▲ Dự án ${p}${f?` · F ${f}`:''}</small>`:'-'});
   rqa(src,'.pick').forEach(inp=>{if(inp===document.activeElement)return;const[rid,f]=inp.dataset.pick.split(':');const r=R.find(x=>x.rid===rid),w=r&&wk(r.wid);inp.value=w?(w[f]||''):''});
-  const WS=src==='ws',MONEYK=WS?['sal','otsal','adv','tot']:['sal','otsal','adv','oa','ml','tot'];
+  const WS=src==='ws',MONEYK=WS?['sal','otsal','adv','tot']:['sal','otsal','adv','oa','ml','lu','tot'];
   rqa(src,'[data-mlon]').forEach(cb=>{const r=R.find(x=>x.rid===cb.dataset.mlon),w=r&&wk(r.wid);cb.checked=mealOn(w);cb.disabled=!w;const o=w&&(S.mlOn||{})[w.id];cb.parentNode.title=!w?'':o===undefined?(mealPos(w)?'Tự động theo vị trí '+w.pos+' – bỏ tích nếu không hỗ trợ':'Tích để hỗ trợ tiền cơm cho công nhân này'):'Chọn tay / set manually';cb.closest('td').classList.toggle('mloff',!cb.checked)});
   rqa(src,'[data-mlr]').forEach(inp=>{const r=R.find(x=>x.rid===inp.dataset.mlr),w=r&&wk(r.wid),cur=(w&&w.curr)||'USD';inp.disabled=!w;
     inp.placeholder=fmtIn(String(num((S.meta.siteMeal||{})[cur])||''))+' /ngày';inp.title='Tiền cơm 1 ngày của người này ('+cur+') – bỏ trống = mức chung ở phần cài đặt / Meal per day for this worker – blank = default rate';
@@ -958,6 +963,7 @@ function refresh2(src='site'){
   rqa(src,'[data-c]').forEach(td=>{const[k,rid]=td.dataset.c.split(':');const c=C[rid];if(!c)return;
     if(k==='wd'||k==='oh')td.textContent=dn(c[k]);else{td.textContent=fmtCur(c.curr,c[k]);if(k==='tot')td.classList.toggle('neg',c.tot<-.004)}
     if(k==='ml')td.title=c.mlRate?`${dn(c.wd)} công × ${fmtCur(c.curr,c.mlRate)} / days × rate`:'';
+    if(k==='lu')td.title=c.ld?`${c.ld} lần xuyên trưa × ${fmtCur(c.curr,c.luRate)} / times × rate`:'';
     if(k==='oa')td.title=c.od?`${c.od} ngày OT ≥ ${num((WS?S.meta.ws:S.meta).otThr)}h / days`:'';
     const hT=(x,u)=>x?` · ${dn(x)} ${u} ngày lễ × ${num(S.meta.otMultHol)} / holiday`:'';
     if(k==='otsal'){td.title=(WS&&c.noSun&&c.ohs?'Đầu bếp / Vệ sinh: OT Chủ nhật tính như ngày thường / Sunday OT at the normal rate':WS&&c.ohs?`Trong đó ${dn(c.ohs)} giờ OT Chủ nhật × ${num(S.meta.otMultSun)} / incl. ${dn(c.ohs)} Sunday OT h`:'')+hT(c.ohh,'giờ OT');td.title=td.title.replace(/^ · /,'')}
@@ -1007,11 +1013,12 @@ function renderProjects(){const t=rq('ws','.projTbl');if(!t)return;const u=projU
   renderBrush()}
 function paintOT(rid,i){const el=rq('ws',`[data-o="${rid}:${i}"]`);if(!el)return;el.value=ot(rid)[i]||'';const td=el.parentElement;td.style.cssText=otBg(rid,i);td.title=otTip(rid,i)}
 function paintDay(rid,i){paintOT(rid,i);const el=rq('ws',`[data-a="${rid}:${i}"]`);if(!el)return;el.value=dispAtt(rid,i);const td=el.parentElement,cc=cellCls(rid,i);td.style.cssText=cellBg(rid,i);td.title=cellTip(rid,i);td.classList.toggle('atp',isAtp(rid,i));td.classList.toggle('food',cc===' food');td.classList.toggle('noshift',cc===' noshift')}
-function paintAtt(rid,i){const el=rq('site',`[data-a="${rid}:${i}"]`);if(!el)return;el.value=dispAtt(rid,i);const td=el.parentElement,cc=cellCls(rid,i);td.title=SHIFT_TIP[el.value]||'';td.classList.toggle('noshift',cc===' noshift')}
+function paintAtt(rid,i){const el=rq('site',`[data-a="${rid}:${i}"]`);if(!el)return;el.value=dispAtt(rid,i);const td=el.parentElement,cc=cellCls(rid,i);const L=lu(rid)[i]==='1';td.title=(SHIFT_TIP[el.value]||'')+(L?(SHIFT_TIP[el.value]?' · ':'')+'Tăng ca xuyên trưa / worked through lunch':'');td.classList.toggle('noshift',cc===' noshift');td.classList.toggle('lun',L)}
 let DAY=null;
 function openDay(rid,i,prompt,isOT){const r=S.pay.find(x=>x.rid===rid),w=r&&wk(r.wid),WSR=srcOf(r)==='ws';const a=num(att(rid)[i]),parts=(wp(rid)[i]||'').split('|'),f=fdf(rid)[i]==='1'&&!a;
   const v=f?'F':!a?'1':parts.length===2?'S':a===.5?(shf(rid)[i]||''):'1';
   DAY=isOT?{rid,i,ot:true,ws:true,v:'1',p1:otProj(rid,i)||S.wsBrush,p2:''}:{rid,i,ws:WSR,v,p1:parts[0]||S.wsBrush,p2:parts.length===2?parts[1]:'',prompt};
+  if(!DAY.ot&&!DAY.ws)DAY.lu=lu(rid)[i]==='1'?'1':'';
   if(!DAY.ot)DAY.loc=(a?wl(rid)[i]==='p':S.wsLoc==='p')?'p':'ws';
   $('#dayT').textContent=`${isOT?`OT ${ot(rid)[i]||0}h · `:''}${w?w.name:'?'} · ${WD[dow(dates()[i])]} ${fmtD(dates()[i])}`;renderDay();$('#dlgDay').showModal()}
 function renderDay(){const D=DAY;if(!D)return;
@@ -1023,6 +1030,8 @@ function renderDay(){const D=DAY;if(!D)return;
   $('#dayP1').innerHTML=ch('p1',D.p1,act);
   $('#dayVW').style.display=D.ot?'none':'';$('#dayLW').style.display=D.ot||!D.ws||!work?'none':'';$('#dayPW').style.display=D.ot||(D.ws&&work)?'':'none';
   $('#dayL').innerHTML=[['ws','Tại xưởng / At workshop'],['p','▲ Tại dự án / At project site']].map(([v,l])=>`<button type="button" class="chip${D.loc===v?' on':''}" data-dch="loc:${v}">${l}</button>`).join('');
+  $('#dayLuW').style.display=D.ot||D.ws||D.v==='0'?'none':'';
+  $('#dayLu').innerHTML=[['1','☀ Có / Yes'],['','Không / No']].map(([v,l])=>`<button type="button" class="chip${(D.lu||'')===v?' on':''}" data-dch="lu:${v}">${l}</button>`).join('');
   $('#dayHalf').style.display=!D.ot&&D.ws&&(D.v==='S'||D.v==='C')?'':'none';
   $('#dayP2').innerHTML=ch('p2',D.p2,act.filter(p=>p.id!==D.p1),true);
   $('#dayQ').classList.toggle('ask',!!D.prompt)}
@@ -1035,6 +1044,7 @@ $('#dayYes').onclick=()=>{const D=DAY;if(!D)return;if(D.ot){wpo(D.rid)[D.i]=D.p1
   if(D.v==='0'){A[i]='';P[i]=''}else if(D.v==='F'){A[i]='';P[i]='';FD[i]='1'}else if(D.v==='1'){A[i]='1';P[i]=D.ws?D.p1:''}
   else if(D.ws&&D.p2){A[i]='1';P[i]=D.v==='S'?D.p1+'|'+D.p2:D.p2+'|'+D.p1}else{A[i]='0.5';SH[i]=D.v;P[i]=D.ws?D.p1:''}
   if(D.ws)wl(D.rid)[i]=num(A[i])&&D.loc==='p'?'p':'';
+  if(!D.ws)lu(D.rid)[i]=D.v!=='0'&&D.lu==='1'?'1':'';
   $('#dlgDay').close();DAY=null;if(D.ws){paintDay(D.rid,i);refresh2('ws');renderProjects()}else{paintAtt(D.rid,i);refresh2('site')}save()};
 document.addEventListener('dblclick',e=>{const el=e.target.closest('.wcell,.wocell,.scell');if(!el)return;const o=el.classList.contains('wocell'),[rid,i]=(o?el.dataset.o:el.dataset.a).split(':');openDay(rid,+i,false,o)});
 document.addEventListener('contextmenu',e=>{const el=e.target.closest('.wcell,.wocell,.scell');if(!el)return;e.preventDefault();const o=el.classList.contains('wocell'),[rid,i]=(o?el.dataset.o:el.dataset.a).split(':');openDay(rid,+i,false,o)});
@@ -1354,7 +1364,7 @@ document.addEventListener('input',e=>{const el=e.target;if(el.tagName==='SELECT'
   if(el.dataset.m){const k=el.dataset.m;if(k==='wrNo'||k==='rev'||k==='wsRev'){el.value=el.value.replace(/[^\d]/g,'')}if(k==='pcode'||k==='wsCode'){el.value=el.value.toUpperCase().replace(/[^A-Z0-9-]/g,'')}
     mSet(k,iv(el));
     $$(`[data-m="${k}"]`).forEach(o=>{if(o!==el)o.value=el.value});
-    if(el.hasAttribute('data-rerender'))return save();renderHead();if(/^(ws\.|otMultSun)/.test(k))refresh2('ws');else if(/^otMultHol/.test(k))refresh2(curSrc());else if(/^(hoursDay|otMult|otThr|otAllow|siteMeal)/.test(k))refresh2('site');return save()}
+    if(el.hasAttribute('data-rerender'))return save();renderHead();if(/^(ws\.|otMultSun)/.test(k))refresh2('ws');else if(/^otMultHol/.test(k))refresh2(curSrc());else if(/^(hoursDay|otMult|otThr|otAllow|siteMeal|lunchAllow)/.test(k))refresh2('site');return save()}
   if(el.dataset.mlr){const r=S.pay.find(x=>x.rid===el.dataset.mlr),w=r&&wk(r.wid);if(w){S.mlRate=S.mlRate||{};const v=iv(el).trim();if(v==='')delete S.mlRate[w.id];else S.mlRate[w.id]=v;refresh2('site');save()}return}
   if(el.dataset.w){const[id,k]=el.dataset.w.split(':');const w=wk(id);w[k]=iv(el);
     if(k==='code')markDup();if(k==='approved'){el.parentElement.classList.toggle('pend',!el.value);count1()}return save()}
@@ -1448,7 +1458,7 @@ $('#bNew').onclick=async()=>{const d=dates(),next=addDays(d[d.length-1],1),end=a
   if(!await ask('Sang kỳ lương mới? / Start new pay period?',`<ul><li>Kỳ mới / New period: ${fmtD(next)} → ${fmtD(end)} (${ND()} ngày / days)</li><li>Ref: <b>${esc(nref)}</b></li><li>Xoá công, OT, tạm ứng, phụ cấp, ghi chú, chữ ký / Clears attendance, OT, advances, allowances, notes, signatures</li></ul>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="keepRows" checked> Giữ danh sách công nhân kỳ này (bỏ người đã nghỉ) / Keep this period's workers (drop resigned)</label><p style="font-size:13px">Nên xuất PDF / CSV kỳ hiện tại trước. / Export the current period first.</p>`,'Sang kỳ mới / Start'))return;
   const keep=$('#keepRows').checked;S.pay=keep?S.pay.filter(r=>{const w=wk(r.wid);return w&&w.status!=='left'}):[];
-  S.meta.start=next;S.meta.reportDate=end;S.meta.rev='1';S.meta.hol=[];S.att={};S.ot={};S.adv={};S.rem={};S.note='';S.wp={};S.wpo={};S.wl={};S.sh={};S.fd={};S.note2='';S.meta.wsRev='1';S.pay.forEach(r=>{att(r.rid);ot(r.rid)});
+  S.meta.start=next;S.meta.reportDate=end;S.meta.rev='1';S.meta.hol=[];S.att={};S.ot={};S.lu={};S.adv={};S.rem={};S.note='';S.wp={};S.wpo={};S.wl={};S.sh={};S.fd={};S.note2='';S.meta.wsRev='1';S.pay.forEach(r=>{att(r.rid);ot(r.rid)});
   const s=S.sign.s2;s.prepSig=s.chkSig=s.apprSig=null;s.prepDate=s.chkDate=s.apprDate='';
   const sw=S.sign.sW;sw.prepSig=sw.chkSig=sw.apprSig=null;sw.prepDate=sw.chkDate=sw.apprDate='';
   const sm=S.sign.sM;sm.prepSig=sm.chkSig=sm.apprSig=null;sm.prepDate=sm.chkDate=sm.apprDate='';
@@ -1466,11 +1476,11 @@ function csv1(){return[['Project','Ref','Date','Code','Full name','Division','Po
     w.payMethod==='bank'?'Bank':'Cash',w.payMethod==='bank'?w.bankName:'',w.payMethod==='bank'?w.bankAcc:'',w.payMethod==='bank'?w.bankHolder:'',w.qr?'Yes':'No'])]}
 function csv2(src='site'){const d=dates(),WS=src==='ws',PJ=WS?S.projects:[],f=v=>+(+v).toFixed(2);
   const pn=v=>v.split('|').map(x=>(projOf(x)||{}).name||'Unassigned').join(' + ');
-  const head=['Project','Ref','Date','Period start','Period end','Division','No','Code','Full name','Team leader','Position','Status','Currency','Daily rate',...d,...(WS?d.map(x=>'Project '+x):[]),...(WS?d.map(x=>'Location '+x):[]),...d.map(x=>'OT '+x),...(WS?d.map(x=>'OT project '+x):[]),'Work days','OT hours','Salary','OT pay','Advance',...(WS?[]:['OT allowance','Meal per day','Meal allowance']),'Total',...PJ.flatMap(p=>[p.name+' – days',p.name+' – cost']),...(WS?['Unassigned – days','Unassigned – cost']:[]),'Remark'];
+  const head=['Project','Ref','Date','Period start','Period end','Division','No','Code','Full name','Team leader','Position','Status','Currency','Daily rate',...d,...(WS?d.map(x=>'Project '+x):[]),...(WS?d.map(x=>'Location '+x):[]),...d.map(x=>'OT '+x),...(WS?d.map(x=>'OT project '+x):[]),'Work days','OT hours','Salary','OT pay','Advance',...(WS?[]:['OT allowance','Meal per day','Meal allowance','Lunch-through times','Lunch-through meal']),'Total',...PJ.flatMap(p=>[p.name+' – days',p.name+' – cost']),...(WS?['Unassigned – days','Unassigned – cost']:[]),'Remark'];
   const rows=[head];let no=0;groupsOf(src).forEach(G=>rowsOf(src).filter(r=>inGroup(r,G)&&r.wid).forEach(r=>{no++;const w=wk(r.wid),c=calc(r),x=k=>c.pj[k]?[f(c.pj[k].days),f(c.pj[k].cost)]:['',''];
     rows.push([WS?S.meta.wsName:S.meta.project,WS?refW():refPL(),S.meta.reportDate,d[0],d[d.length-1],WS?w.group:G.k,no,w.code,w.name,w.lead,w.pos,w.status==='left'?'Resigned':'Active',c.curr,num(w.rate),
       ...d.map((_,i)=>{const v=dispAtt(r.rid,i);return v===''?'':isNaN(+v)?v:+v}),...(WS?d.map((_,i)=>num(att(r.rid)[i])&&wp(r.rid)[i]?pn(wp(r.rid)[i]):''):[]),...(WS?d.map((_,i)=>num(att(r.rid)[i])?(wl(r.rid)[i]==='p'?'Project site':'Workshop'):''):[]),...d.map((_,i)=>num(ot(r.rid)[i])||''),...(WS?d.map((_,i)=>num(ot(r.rid)[i])?((projOf(otProj(r.rid,i))||{}).name||'Unassigned'):''):[]),
-      f(c.wd),f(c.oh),f(c.sal),f(c.otsal),c.adv,...(WS?[]:[f(c.oa),f(c.mlRate),f(c.ml)]),f(c.tot),...PJ.flatMap(p=>x(p.id)),...(WS?x(''):[]),S.rem[r.rid]||''])}));return rows}
+      f(c.wd),f(c.oh),f(c.sal),f(c.otsal),c.adv,...(WS?[]:[f(c.oa),f(c.mlRate),f(c.ml),c.ld,f(c.lu)]),f(c.tot),...PJ.flatMap(p=>x(p.id)),...(WS?x(''):[]),S.rem[r.rid]||''])}));return rows}
 function csv3(){const L=dsRows();
   const head=['Project','Ref','Date','Currency','No','Code','Full name','Division','Amount','Site amount','Workshop amount','Payment method','Bank name','Account no','Account holder'];
   const rows=[head];let no=0;CURR.forEach(cc=>L.filter(m=>m.curr===cc.k).forEach(m=>{no++;const w=m.w,b=w.payMethod==='bank',f=v=>+v.toFixed(cc.dec||0);
@@ -1714,7 +1724,7 @@ const KM=[
  ['nhập 1 = đủ ngày, 0.5 = nửa ngày','1 = ពេញមួយថ្ងៃ, 0.5 = កន្លះថ្ងៃ'],['=Lương','ប្រាក់ឈ្នួល'],['=Lương OT','ប្រាក់ម៉ោងបន្ថែម'],['=Tạm ứng','ប្រាក់បុរេប្រទាន'],
  ['=PC tăng ca','ប្រាក់ឧបត្ថម្ភ OT'],['=Tiền cơm','ប្រាក់បាយ'],['=Tài xế','អ្នកបើកបរ'],['Vị trí tự động được tiền cơm','មុខតំណែងទទួលប្រាក់បាយ'],['Tiền cơm chung / công','ប្រាក់បាយទូទៅ / ថ្ងៃ'],['mức riêng điền ở bảng','អត្រាផ្ទាល់ខ្លួនបំពេញក្នុងតារាង'],['=Thành tiền','សរុបទឹកប្រាក់'],['=Ghi chú','កំណត់ចំណាំ'],['=Ký nhận','ហត្ថលេខាទទួល'],['=Công','ថ្ងៃ'],
  ['NGÀY CÔNG','ថ្ងៃធ្វើការ'],['TĂNG CA (giờ','ម៉ោងបន្ថែម (ម៉ោង'],['· TỔNG','· សរុប'],['TỔNG / SUBTOTAL','សរុបរង / SUBTOTAL'],['TỔNG CỘNG / GRAND TOTAL','សរុបរួម / GRAND TOTAL'],
- ['Ngày đầu kỳ','ថ្ងៃចាប់ផ្តើមវគ្គ'],['Số ngày trong kỳ','ចំនួនថ្ងៃក្នុងវគ្គ'],['Giờ / ngày công','ម៉ោង / ថ្ងៃធ្វើការ'],['Hệ số ngày lễ','មេគុណថ្ងៃបុណ្យ'],['Ngày lễ trong kỳ','ថ្ងៃបុណ្យក្នុងវគ្គ'],['bấm để chọn / bỏ','ចុចដើម្បីជ្រើស / ដក'],['Nhân hệ số lễ cho cả ngày công lễ','អនុវត្តមេគុណថ្ងៃបុណ្យលើថ្ងៃធ្វើការផងដែរ'],['Hệ số OT','មេគុណ OT'],['PC tăng ca khi OT ≥','ប្រាក់ឧបត្ថម្ភពេល OT ≥'],
+ ['Ngày đầu kỳ','ថ្ងៃចាប់ផ្តើមវគ្គ'],['Số ngày trong kỳ','ចំនួនថ្ងៃក្នុងវគ្គ'],['Giờ / ngày công','ម៉ោង / ថ្ងៃធ្វើការ'],['Hệ số ngày lễ','មេគុណថ្ងៃបុណ្យ'],['Cơm xuyên trưa / lần','ប្រាក់បាយធ្វើការឆ្លងថ្ងៃត្រង់ / ដង'],['=Cơm xuyên trưa','ប្រាក់បាយឆ្លងថ្ងៃត្រង់'],['Tăng ca xuyên trưa','ធ្វើការឆ្លងថ្ងៃត្រង់'],['Ngày lễ trong kỳ','ថ្ងៃបុណ្យក្នុងវគ្គ'],['bấm để chọn / bỏ','ចុចដើម្បីជ្រើស / ដក'],['Nhân hệ số lễ cho cả ngày công lễ','អនុវត្តមេគុណថ្ងៃបុណ្យលើថ្ងៃធ្វើការផងដែរ'],['Hệ số OT','មេគុណ OT'],['PC tăng ca khi OT ≥','ប្រាក់ឧបត្ថម្ភពេល OT ≥'],
  ['PC tăng ca','ប្រាក់ឧបត្ថម្ភ OT'],['(giờ)','(ម៉ោង)'],['Hiện cột OT','បង្ហាញជួរ OT'],['Chọn công nhân','ជ្រើសកម្មករ'],['Chọn mã','ជ្រើសកូដ'],
  ['Ghi chú / vấn đề phát sinh','កំណត់ចំណាំ / បញ្ហាកើតឡើង'],['Tổng quan kỳ lương – tự cập nhật','ទិដ្ឋភាពទូទៅនៃវគ្គប្រាក់ខែ – ធ្វើបច្ចុប្បន្នភាពស្វ័យប្រវត្តិ'],
  ['Công nhân trong kỳ','កម្មករក្នុងវគ្គ'],['Tổng công','ថ្ងៃធ្វើការសរុប'],['Giờ OT','ម៉ោង OT'],['Tổng lương theo mảng','ប្រាក់ឈ្នួលសរុបតាមផ្នែក'],['Tổng lương','ប្រាក់ឈ្នួលសរុប'],
