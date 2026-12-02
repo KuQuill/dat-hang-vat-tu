@@ -105,7 +105,7 @@ function renderChrome() {
   bu.innerHTML = S.syncing ? '<span class="spin">⟳</span> Đang cập nhật…' : '⟳ Update';
   $('#user-chip').innerHTML = S.user ? `<span class="badge b-blue">${esc(ROLE[(S.profile || {}).role] || '…')}</span>
       <span class="nowrap uname">${esc((S.profile && S.profile.full_name) || S.user.email)}</span>
-      ${canOrder() ? '<a class="btn sm" href="congnhan/" title="Danh sách công nhân, mức lương, tài khoản nhận tiền">👷 Công nhân</a>' : ''}
+      ${canOrder() ? '<a class="btn sm" href="congnhan/" title="Danh sách công nhân, mức lương, tài khoản nhận tiền">👷 Công nhân</a> <a class="btn sm" href="chamcong/" title="Chấm công & bảng lương công nhân">⏱ Chấm công</a>' : ''}
       <button class="btn sm ghost" data-act="logout" title="Đăng xuất">Đăng xuất</button>` : '';
   if (!$('#lang-slot').firstChild) $('#lang-slot').innerHTML = langBtn();
   const tabs = tabsFor();

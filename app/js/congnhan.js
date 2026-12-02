@@ -11,6 +11,7 @@ function chrome() {
   $('#company').textContent = CONFIG.COMPANY + ' · v' + CONFIG.APP_VERSION;
   $('#user-chip').innerHTML = S.user ? `<span class="badge b-blue">${esc(ROLE[(S.profile || {}).role] || '…')}</span>
       <span class="nowrap uname">${esc((S.profile && S.profile.full_name) || S.user.email)}</span>
+      <a class="btn sm" href="chamcong/" title="Chấm công & bảng lương công nhân">⏱ Chấm công</a>
       <a class="btn sm ghost" href="${HOME}">← Web vật tư</a>
       <button class="btn sm ghost" data-act="logout" title="Đăng xuất">Đăng xuất</button>` : '';
   const ban = DEMO ? '<div class="demo">⚠ <b>Chế độ demo</b> — dữ liệu mẫu chỉ lưu trên máy này.</div>' : '';
