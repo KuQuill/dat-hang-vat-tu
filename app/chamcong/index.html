@@ -622,7 +622,7 @@ function paySheetHTML(src){const W=src==='ws',K=x=>W?'ws.'+x:x,f=(l,a)=>`<div cl
     ${f('Giờ / ngày công · Hours per day',`type="number" min="1" step="any" data-m="${K('hoursDay')}"`)}
     ${f('Hệ số OT / OT multiplier',`type="number" min="0" step="any" data-m="${K('otMult')}"`)}
     ${W?f('Hệ số OT Chủ nhật / Sunday OT multiplier','type="number" min="0" step="any" data-m="otMultSun"'):''}
-    ${W?'':f('PC tăng ca khi OT &gt; (giờ) / OT allow. if OT &gt; (h)','type="number" min="0" step="any" data-m="otThr"')}
+    ${W?'':f('PC tăng ca khi OT ≥ (giờ) / OT allow. if OT ≥ (h)','type="number" min="0" step="any" data-m="otThr"')}
     ${W?'':f('PC tăng ca (USD) / OT allow. (USD)','type="text" inputmode="decimal" class="money" data-m="otAllow.USD"')}
     ${W?'':f('PC tăng ca (VND) / OT allow. (VND)','type="text" inputmode="decimal" class="money" data-m="otAllow.VND"')}
     ${W?'':f('PC tăng ca (Riel) / OT allow. (Riel)','type="text" inputmode="decimal" class="money" data-m="otAllow.KHR"')}
@@ -796,8 +796,8 @@ function calc(r){
   let wd=0,oh=0,od=0,sal=0,otsal=0,oa=0,ohs=0,wds=0;const pj={};
   for(let i=0;i<n;i++){const a=num(A[i]),o=num(O[i]);if(!a&&!o)continue;const sun=dow(d[i])===0;
     // Công trường: OT mọi ngày × hệ số OT. Xưởng: OT ngày CN × hệ số CN / Site: one OT multiplier. Workshop: Sunday OT multiplier
-    const ds=a*rate*(sun&&sunAll?mS:1),dot=o*rate/hd*(sun?mS:mN),doa=!WS&&o>thr?oaRate:0;// xưởng không có PC tăng ca / no OT allowance in workshop
-    wd+=a;oh+=o;if(!WS&&o>thr)od++;sal+=ds;otsal+=dot;oa+=doa;if(sun){ohs+=o;wds+=a}
+    const ds=a*rate*(sun&&sunAll?mS:1),dot=o*rate/hd*(sun?mS:mN),doa=!WS&&o>0&&o>=thr?oaRate:0;// xưởng không có PC tăng ca / no OT allowance in workshop
+    wd+=a;oh+=o;if(!WS&&o>0&&o>=thr)od++;sal+=ds;otsal+=dot;oa+=doa;if(sun){ohs+=o;wds+=a}
     if(WS){const add=(p,dd,hh,cc)=>{const k=projOf(p)?p:'';const x=pj[k]||(pj[k]={days:0,oh:0,cost:0});x.days+=dd;x.oh+=hh;x.cost+=cc};
       const v=(PW[i]||'').split('|'),sh=v.length===2?[[v[0],.5],[v[1],.5]]:[[v[0],1]];
       if(a)sh.forEach(([p,f])=>add(p,a*f,0,ds*f));
@@ -953,7 +953,7 @@ function refresh2(src='site'){
   rqa(src,'[data-c]').forEach(td=>{const[k,rid]=td.dataset.c.split(':');const c=C[rid];if(!c)return;
     if(k==='wd'||k==='oh')td.textContent=dn(c[k]);else{td.textContent=fmtCur(c.curr,c[k]);if(k==='tot')td.classList.toggle('neg',c.tot<-.004)}
     if(k==='ml')td.title=c.mlRate?`${dn(c.wd)} công × ${fmtCur(c.curr,c.mlRate)} / days × rate`:'';
-    if(k==='oa')td.title=c.od?`${c.od} ngày OT > ${num((WS?S.meta.ws:S.meta).otThr)}h / days`:'';
+    if(k==='oa')td.title=c.od?`${c.od} ngày OT ≥ ${num((WS?S.meta.ws:S.meta).otThr)}h / days`:'';
     if(k==='otsal')td.title=WS&&c.noSun&&c.ohs?'Đầu bếp / Vệ sinh: OT Chủ nhật tính như ngày thường / Sunday OT at the normal rate':WS&&c.ohs?`Trong đó ${dn(c.ohs)} giờ OT Chủ nhật × ${num(S.meta.otMultSun)} / incl. ${dn(c.ohs)} Sunday OT h`:'';
     if(k==='sal')td.title=WS&&S.meta.sunAll&&c.wds?`Trong đó ${dn(c.wds)} công CN × ${num(S.meta.otMultSun)} / incl. Sunday days`:''});
   rqa(src,'.pt tr[data-r]').forEach(tr=>{const c=C[tr.dataset.r];tr.classList.toggle('negrow',!!c&&c.tot<-.004)});
@@ -1704,7 +1704,7 @@ const KM=[
  ['nhập 1 = đủ ngày, 0.5 = nửa ngày','1 = ពេញមួយថ្ងៃ, 0.5 = កន្លះថ្ងៃ'],['=Lương','ប្រាក់ឈ្នួល'],['=Lương OT','ប្រាក់ម៉ោងបន្ថែម'],['=Tạm ứng','ប្រាក់បុរេប្រទាន'],
  ['=PC tăng ca','ប្រាក់ឧបត្ថម្ភ OT'],['=Tiền cơm','ប្រាក់បាយ'],['=Tài xế','អ្នកបើកបរ'],['Vị trí tự động được tiền cơm','មុខតំណែងទទួលប្រាក់បាយ'],['Tiền cơm chung / công','ប្រាក់បាយទូទៅ / ថ្ងៃ'],['mức riêng điền ở bảng','អត្រាផ្ទាល់ខ្លួនបំពេញក្នុងតារាង'],['=Thành tiền','សរុបទឹកប្រាក់'],['=Ghi chú','កំណត់ចំណាំ'],['=Ký nhận','ហត្ថលេខាទទួល'],['=Công','ថ្ងៃ'],
  ['NGÀY CÔNG','ថ្ងៃធ្វើការ'],['TĂNG CA (giờ','ម៉ោងបន្ថែម (ម៉ោង'],['· TỔNG','· សរុប'],['TỔNG / SUBTOTAL','សរុបរង / SUBTOTAL'],['TỔNG CỘNG / GRAND TOTAL','សរុបរួម / GRAND TOTAL'],
- ['Ngày đầu kỳ','ថ្ងៃចាប់ផ្តើមវគ្គ'],['Số ngày trong kỳ','ចំនួនថ្ងៃក្នុងវគ្គ'],['Giờ / ngày công','ម៉ោង / ថ្ងៃធ្វើការ'],['Hệ số OT','មេគុណ OT'],['PC tăng ca khi OT >','ប្រាក់ឧបត្ថម្ភពេល OT >'],
+ ['Ngày đầu kỳ','ថ្ងៃចាប់ផ្តើមវគ្គ'],['Số ngày trong kỳ','ចំនួនថ្ងៃក្នុងវគ្គ'],['Giờ / ngày công','ម៉ោង / ថ្ងៃធ្វើការ'],['Hệ số OT','មេគុណ OT'],['PC tăng ca khi OT ≥','ប្រាក់ឧបត្ថម្ភពេល OT ≥'],
  ['PC tăng ca','ប្រាក់ឧបត្ថម្ភ OT'],['(giờ)','(ម៉ោង)'],['Hiện cột OT','បង្ហាញជួរ OT'],['Chọn công nhân','ជ្រើសកម្មករ'],['Chọn mã','ជ្រើសកូដ'],
  ['Ghi chú / vấn đề phát sinh','កំណត់ចំណាំ / បញ្ហាកើតឡើង'],['Tổng quan kỳ lương – tự cập nhật','ទិដ្ឋភាពទូទៅនៃវគ្គប្រាក់ខែ – ធ្វើបច្ចុប្បន្នភាពស្វ័យប្រវត្តិ'],
  ['Công nhân trong kỳ','កម្មករក្នុងវគ្គ'],['Tổng công','ថ្ងៃធ្វើការសរុប'],['Giờ OT','ម៉ោង OT'],['Tổng lương theo mảng','ប្រាក់ឈ្នួលសរុបតាមផ្នែក'],['Tổng lương','ប្រាក់ឈ្នួលសរុប'],
