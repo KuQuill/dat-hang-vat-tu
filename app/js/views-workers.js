@@ -401,22 +401,99 @@ async function printDialog() {
   } else { const rows = W.list.filter(w => w.approval_ref === data.ref); printApproval(data.ref, rows, rows[0] && rows[0].review_note, false, rows[0] && rows[0].approval_date); }
 }
 
-function printApproval(ref, rows, note, pending = false, date = null) {
+// Phiếu phê duyệt mức lương — cùng giao diện với "In phiếu phê duyệt lương" của công cụ chấm công (/chamcong)
+const POS_EN = { 'Tổ trưởng': 'Team leader', 'Đội trưởng': 'Team leader', 'Thợ': 'Skilled worker', 'Phụ': 'Unskilled worker', 'Thợ sắt': 'Ironworker',
+  'Thợ điện nước': 'Electrician/Plumber', 'Thợ điện': 'Electrician', 'Thợ mộc': 'Carpenter', 'Thợ sơn': 'Painter', 'Thợ hàn': 'Welder',
+  'Đầu bếp': 'Cook', 'Vệ sinh': 'Cleaner', 'Tài xế': 'Driver', 'Bảo vệ': 'Security guard', 'Khác': 'Other' };
+const posEn = p => { const k = Object.keys(POS_EN).find(x => norm(x) === norm(p)); return k ? POS_EN[k] : ''; };
+function fmtCur(c, v) {
+  const n = Number(v); if (v == null || v === '' || !n) return '-';
+  if (c === 'USD') return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (c === 'KHR') return n.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' Riel';
+  if (c === 'VND') return n.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ₫';
+  return n.toLocaleString('en-US') + (c ? ' ' + c : '');
+}
+const driveThumb = u => { const m = String(u || '').match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=|thumbnail\?id=)([\w-]{10,})/); return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w200` : ''; };
+
+async function printApproval(ref, rows, note, pending = false, date = null) {
+  // Mở cửa sổ NGAY trong cú bấm (sau đó mới tải ảnh) để trình duyệt không chặn pop-up
   const win = window.open('', '_blank'); if (!win) return toast('Trình duyệt chặn cửa sổ in — cho phép pop-up rồi thử lại', 'err');
-  win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${esc(ref)}</title><style>
-    body{font:12px/1.4 Arial,sans-serif;margin:18mm 14mm;color:#111} h1{font-size:15px;text-align:center;margin:4px 0} .c{text-align:center}
-    table{width:100%;border-collapse:collapse;margin-top:10px} th,td{border:1px solid #444;padding:4px 6px} th{background:#eee;font-size:11px}
-    .r{text-align:right} .sig{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:28px;text-align:center} .sig div{height:90px}
-    @page{size:A4;margin:12mm}</style></head><body>
-    <div class="c"><b>MEKOCONS E&amp;C CO., LTD</b></div>
-    <h1>PHIẾU PHÊ DUYỆT MỨC LƯƠNG CÔNG NHÂN / WORKER DAILY RATE APPROVAL</h1>
-    <div class="c">${pending ? '<b>ĐỀ XUẤT TRÌNH DUYỆT / FOR APPROVAL</b> · ' : ref ? `Số / Ref: <b>${esc(ref)}</b> · ` : ''}${pending ? 'Ngày lập / Date' : 'Ngày duyệt / Approved'}: ${esc(fmtD(date || todayISO()))} · Số công nhân / Workers: ${rows.length}</div>
-    <table><thead><tr><th>No.</th><th>Mã số<br>Code</th><th>Họ tên<br>Full name</th><th>Mảng<br>Division</th><th>Chức vụ<br>Position</th><th>Tổ trưởng<br>Team leader</th>${pending ? '<th>Hiện tại<br>Current</th>' : ''}<th>${pending ? 'Đề xuất<br>Proposed' : 'Mức lương / ngày<br>Daily rate'}</th><th>Dự án<br>Projects</th><th>Ghi chú PM<br>PM remark</th></tr></thead>
-    <tbody>${rows.map((w, i) => `<tr><td class="c">${i + 1}</td><td>${esc(w.code)}</td><td>${esc(w.full_name)}</td><td>${esc(w.division || '')}</td><td>${esc(w.position || '')}</td>
-      <td>${esc(w.team_leader || '')}</td>${pending ? `<td class="r">${esc(fmtRate(W.list.find(x => x.id === w.id)?.daily_rate, W.list.find(x => x.id === w.id)?.currency)) || '—'}</td>` : ''}<td class="r">${esc(fmtRate(w.daily_rate, w.currency))}</td><td>${esc((w.projects || []).join(', '))}</td><td>${esc(w.proposal_note || '')}</td></tr>`).join('')}</tbody></table>
-    ${note ? `<p>Ghi chú duyệt: ${esc(note)}</p>` : ''}
-    <div class="sig"><div><b>Người đề xuất</b><br><i>Proposed by</i></div><div><b>Quản lý dự án</b><br><i>Project manager</i></div><div><b>Giám đốc duyệt</b><br><i>Approved by (CEO)</i></div></div>
-    <script>window.onload=()=>window.print()<\/script></body></html>`);
+  win.document.write('<!doctype html><meta charset="utf-8"><title>Đang chuẩn bị phiếu…</title><p style="font:14px Arial;padding:20px">Đang chuẩn bị phiếu phê duyệt…</p>');
+  const mgr = isMgr();
+  const paths = [...new Set(rows.map(w => w.face_path).filter(Boolean))];
+  let urls = {};
+  try { for (let i = 0; i < paths.length; i += 100) Object.assign(urls, await ctx.B.workerFileUrls(paths.slice(i, i + 100))); } catch { /* in không ảnh */ }
+  const face = w => { const u = w.face_path ? urls[w.face_path] : driveThumb(w.face_link);
+    return u ? `<img class="wface" src="${esc(u)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;wface n&quot;>–</span>'">` : '<span class="wface n">–</span>'; };
+  const projs = [...new Set(rows.flatMap(w => w.projects || []))];
+  const site = W.f.proj && W.f.proj !== '__none' ? S.sites.find(s => s.code === W.f.proj) : (projs.length === 1 ? S.sites.find(s => s.code === projs[0]) : null);
+  const projTxt = site ? site.name.toUpperCase() : projs.join(', ') || 'MEKOCONS';
+  const d = fmtD(date || todayISO());
+  const logo = new URL('icons/logo.png', document.baseURI).href;
+  const title = (ref || (pending ? 'DE_XUAT' : 'DUYET_' + (date || todayISO()))).replace(/[\\/:*?"<>|]/g, '-') + '_PHE_DUYET_LUONG';
+  const body = rows.map((w, i) => {
+    const cur = W.list.find(x => x.id === w.id) || {};
+    const pay = w.payment_method === 'Bank'
+      ? `CK / Bank${mgr && W.priv.get(w.id) ? `<small>${esc(W.priv.get(w.id).bank_name || '')} ${esc(W.priv.get(w.id).account_no || '')}</small>` : ''}` : 'Tiền mặt / Cash';
+    const was = pending && cur.daily_rate != null ? `<small>hiện tại / now: ${esc(fmtCur(cur.currency, cur.daily_rate))}</small>` : '';
+    return `<tr><td class="idx">${i + 1}</td><td>${face(w)}</td><td class="t">${esc(w.code) || '<i>chưa có mã</i>'}</td><td class="t"><b>${esc(w.full_name)}</b></td>
+      <td class="t">${esc(w.division || '')}</td><td class="t">${esc(w.position || '')}${posEn(w.position) ? `<small>${posEn(w.position)}</small>` : ''}</td>
+      <td class="t">${esc(w.team_leader || '')}</td><td class="n"><b>${esc(fmtCur(w.currency, w.daily_rate))}</b>${was}</td><td class="t">${pay}</td>
+      <td class="t">${esc((w.projects || []).join(', '))}</td><td class="t rm">${w.proposal_note ? `<small>${esc(w.proposal_note)}</small>` : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="11" class="empty">Không có công nhân / No workers</td></tr>';
+  win.document.open();
+  win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${esc(title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#22302A;--green:#2F5D46;--green-d:#1F4234;--line:#C9CFC6;--muted:#66736C;--tint:#F1F3EF;
+  --head:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--body:Barlow,"Segoe UI",Arial,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#E7EAE4;color:var(--ink);font:14px/1.4 var(--body)}
+.sheet{max-width:1500px;margin:18px auto;background:#fff;padding:24px 28px 32px;border-top:6px solid var(--green)}
+small{color:var(--muted);font-weight:400}
+.head{display:grid;grid-template-columns:130px 1fr 130px;gap:16px;align-items:center;border-bottom:2px solid var(--ink);padding-bottom:12px}
+.logo{height:88px;display:flex;align-items:center;justify-content:center}.logo img{max-width:100%;max-height:100%;object-fit:contain}
+.title{text-align:center}.title h2{font:700 34px/1 var(--head);margin:0;letter-spacing:1px}
+.title .vt{font:600 17px/1.2 var(--head);margin:3px 0 0;color:var(--green-d);letter-spacing:.3px}
+.title p{margin:4px 0 0;color:var(--muted)}.co{font:600 15px var(--head);letter-spacing:.5px;color:var(--green-d)}
+h3.sec{font:600 18px/1.1 var(--head);margin:22px 0 8px;padding:5px 10px;background:var(--green);color:#fff;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+h3.sec .vn{font:400 12.5px var(--body);opacity:.85}
+.tw{border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font:600 12px/1.2 var(--body);background:var(--tint);border:1px solid var(--line);padding:5px 4px;color:var(--green-d);text-align:center;vertical-align:middle;white-space:nowrap}
+th small{display:block;font-size:10.5px;font-weight:400}
+td{border:1px solid var(--line);padding:0;vertical-align:middle;height:30px}
+td.t{padding:3px 6px}td.t small,td.n small{display:block;font-size:10.5px;line-height:1.1}
+td.n{text-align:right;padding:3px 6px;white-space:nowrap}td.idx{text-align:center;color:var(--muted);width:30px}
+td.rm{width:150px}td.empty{text-align:center;color:var(--muted);padding:12px}
+.wface{width:34px;height:34px;object-fit:cover;border-radius:50%;background:#E8ECE6;display:block;margin:2px auto}
+.wface.n{display:grid;place-items:center;color:#9AA59F;font-size:10px}
+.hint{font-size:12px;color:var(--muted);margin:6px 0 0}
+.sigs{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.sig{border:1px solid var(--line);padding:10px 12px;break-inside:avoid}.sig b{font-size:13px;display:block}.sig .r{font-size:12px;color:var(--muted)}
+.sig .pad{height:70px;border-bottom:1px solid var(--ink);margin:8px 0}.sig .pv{display:block;text-align:center;margin-top:4px}
+tr{break-inside:avoid}thead{display:table-header-group}
+@page{size:A4 landscape;margin:8mm}
+@media print{body{background:#fff}.sheet{margin:0;max-width:none;padding:0;border-top:4px solid var(--green)}h3.sec,th,.sheet{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head><body><section class="sheet">
+<div class="head"><div class="logo"><img src="${esc(logo)}" alt="MekoCons"></div>
+<div class="title"><div class="co">MekoCons E&amp;C Co., LTD</div><h2>WORKER RATE APPROVAL</h2><div class="vt">PHIẾU PHÊ DUYỆT MỨC LƯƠNG CÔNG NHÂN</div>
+<p>Project / Dự án: <b>${esc(projTxt)}</b> · Ref: <b>${ref ? esc(ref) : pending ? 'cấp khi duyệt / on approval' : '—'}</b> · ${pending ? 'Ngày / Date' : 'Ngày duyệt / Approved'}: <b>${esc(d)}</b></p></div><div></div></div>
+<h3 class="sec">Workers <span class="vn">${pending ? 'Công nhân chờ duyệt mức lương' : 'Công nhân đã duyệt mức lương'} – ${rows.length} người</span></h3>
+<div class="tw"><table><thead><tr><th>No.</th><th>Ảnh<small>Face</small></th><th>Mã số<small>Code</small></th><th>Họ tên<small>Full name</small></th><th>Mảng<small>Division</small></th>
+<th>Chức vụ<small>Position</small></th><th>Tổ trưởng<small>Team leader</small></th><th>${pending ? 'Mức lương đề xuất<small>Proposed daily rate</small>' : 'Mức lương / ngày<small>Daily rate</small>'}</th>
+<th>Thanh toán<small>Payment</small></th><th>Dự án<small>Projects</small></th><th style="width:150px">PM ghi chú / sửa<small>PM remark</small></th></tr></thead>
+<tbody>${body}</tbody></table></div>
+${note ? `<p class="hint">Ghi chú duyệt / Approval note: ${esc(note)}</p>` : ''}
+<p class="hint">PM xác nhận mức lương trên. Công nhân chỉ được đưa vào bảng lương sau khi phiếu này được ký; sau khi ký, quản lý bấm Duyệt trên trang Công nhân (web vật tư). / Workers go on payroll only after the PM signs; then a manager approves the rate on the Workers page.</p>
+<h3 class="sec">Signatures <span class="vn">Ký xác nhận</span></h3>
+<div class="sigs"><div class="sig"><b>Prepared by</b><span class="r">Người lập</span><div class="pad"></div><div class="pv">Họ tên / Name: ..................................................</div><div class="pv">Ngày / Date: ......../......../........</div></div>
+<div class="sig"><b>Approved by – Project Manager</b><span class="r">PM phê duyệt</span><div class="pad"></div><div class="pv">Họ tên / Name: ..................................................</div><div class="pv">Ngày / Date: ......../......../........</div></div></div>
+</section>
+<script>
+// Chờ phông chữ + ảnh rồi mới in
+Promise.all([document.fonts ? document.fonts.ready : 0, ...[...document.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))])
+  .then(() => setTimeout(() => window.print(), 300));
+<\/script></body></html>`);
   win.document.close();
 }
 
