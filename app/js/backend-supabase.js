@@ -48,7 +48,9 @@ export function SupaBackend() {
         all('pr_items', '*', q => (since.item ? q.gte('updated_at', since.item) : q).order('updated_at')),
         all('pr_attachments', '*', q => (since.att ? q.gte('created_at', since.att) : q).order('created_at')),
       ]);
-      let deliveries = [], changedItems = null, changedPrs = null;
+      let deliveries = [], changedItems = null, changedPrs = null, prIds = null;
+      // Tải tăng dần không thấy PR đã bị xoá → lấy danh sách id hiện có để bỏ PR đã xoá khỏi bộ nhớ máy
+      if (since.pr) prIds = (await all('purchase_requests', 'id')).map(r => r.id);
       if (since.pr) {
         // PR có thay đổi → tải lại toàn bộ dòng hàng của PR đó (để bỏ các dòng đã xoá khi sửa PR)
         changedPrs = prs.map(p => p.id);
@@ -66,7 +68,7 @@ export function SupaBackend() {
           deliveries = deliveries.concat(await all('pr_deliveries', '*', q => q.in('item_id', chunk)));
         }
       }
-      return { sites, groups, subgroups, workCats, materials, profiles, stock, assets, proposals, lines, links, prs, items, atts, deliveries, changedItems, changedPrs, full: !since.pr };
+      return { sites, groups, subgroups, workCats, materials, profiles, stock, assets, proposals, lines, links, prs, items, atts, deliveries, changedItems, changedPrs, prIds, full: !since.pr };
     },
     async assetHistory(id) {
       const { data, error } = await sb.from('asset_history').select('*').eq('asset_id', id).order('created_at', { ascending: false }).limit(200);

@@ -44,6 +44,11 @@ async function pull(full = false) {
     if (d.changedItems) { const set = new Set(d.changedItems); S.deliveries = S.deliveries.filter(x => !set.has(x.item_id)).concat(d.deliveries); }
     else S.deliveries = d.deliveries;
     S.sync = { pr: maxTs(d.prs, 'updated_at', S.sync.pr), item: maxTs(d.items, 'updated_at', S.sync.item), att: maxTs(d.atts, 'created_at', S.sync.att) };
+    if (d.prIds) {  // bỏ PR đã bị xoá trên máy chủ (và dòng hàng, ảnh của PR đó)
+      const keep = new Set(d.prIds);
+      S.prs = S.prs.filter(p => keep.has(p.id)); S.items = S.items.filter(i => keep.has(i.pr_id)); S.atts = S.atts.filter(a => !a.pr_id || keep.has(a.pr_id));
+      if (!S.prs.length) S.sync = { pr: null, item: null, att: null };
+    }
     const live = new Set(S.items.map(i => i.id)); S.deliveries = S.deliveries.filter(x => live.has(x.item_id));
   }
   S.ver++;
