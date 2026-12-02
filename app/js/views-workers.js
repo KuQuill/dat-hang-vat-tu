@@ -393,20 +393,35 @@ async function printDialog() {
   const { action, data } = await modal({
     title: 'In phiếu phê duyệt mức lương',
     body: `<div class="form">
-      ${pend.length ? `<label class="f full chk"><input type="radio" name="pr-kind" value="pending" checked> <span><b>Đề xuất đang chờ duyệt (${pend.length} người)</b> — in để trình Giám đốc ký trước khi duyệt trên web</span></label>` : ''}
+      ${pend.length ? `<label class="f full chk"><input type="radio" name="pr-kind" value="pending" checked> <span><b>Đề xuất đang chờ duyệt (${pend.length} người)</b> — chọn công nhân đưa vào phiếu</span></label>
+      <div class="f full pr-pick">
+        <div class="small"><label class="chk"><input type="checkbox" id="pr-all" checked> Chọn tất cả</label> · đã chọn <b id="pr-n">${pend.length}</b>/${pend.length}</div>
+        <div class="pr-pick-list" style="max-height:38vh;overflow:auto;border:1px solid var(--line,#ddd);border-radius:6px;padding:4px 8px">
+        ${pend.map(w => `<label class="chk" style="display:flex;gap:6px;padding:3px 0"><input type="checkbox" data-pw="${esc(w.id)}" checked>
+          <span><b>${esc(w.code)}</b> ${esc(w.full_name)} · ${esc(w.division || '')}${w.position ? ' · ' + esc(w.position) : ''} — ⏳ <b>${esc(fmtRate(w.proposed_rate, w.proposed_currency))}</b>${w.proposal_code ? ` <span class="small muted">(${esc(w.proposal_code)})</span>` : ''}</span></label>`).join('')}
+        </div></div>` : ''}
       ${refs.length ? `<label class="f full chk"><input type="radio" name="pr-kind" value="ref" ${pend.length ? '' : 'checked'}> <span><b>In lại phiếu đã duyệt</b></span></label>
       <label class="f full"><select id="pr-ref">${refs.map(r => `<option value="${esc(r.ref)}">${esc(r.ref)} · ${esc(fmtD(r.date))} · ${r.n} người</option>`).join('')}</select></label>` : ''}
       ${days.length ? `<label class="f full chk"><input type="radio" name="pr-kind" value="day" ${pend.length || refs.length ? '' : 'checked'}> <span><b>Theo ngày duyệt</b> — gồm cả mức lương quản lý nhập thẳng</span></label>
       <label class="f full"><select id="pr-day">${days.slice(0, 60).map(d => `<option value="${esc(d.date)}">${esc(fmtD(d.date))} · ${d.n} người${d.refs.size ? ' · ' + esc([...d.refs].join(', ')) : ''}</option>`).join('')}</select></label>` : ''}
       </div><p class="small muted">Phiếu tạo trên Google Sheet trước đây (đến số WR.37) không có trên web.</p>`,
-    actions: [{ label: 'Huỷ', value: null }, { label: '🖨 In', value: 'ok', primary: true }],
-    read: ov => ({ kind: (ov.querySelector('input[name=pr-kind]:checked') || {}).value, ref: ($('#pr-ref', ov) || {}).value, day: ($('#pr-day', ov) || {}).value }),
+    onOpen: ov => {
+      const boxes = $$('input[data-pw]', ov); if (!boxes.length) return;
+      const sync = () => { const n = boxes.filter(b => b.checked).length; $('#pr-n', ov).textContent = n; $('#pr-all', ov).checked = n === boxes.length; $('#pr-all', ov).indeterminate = n > 0 && n < boxes.length; };
+      $('#pr-all', ov).addEventListener('change', e => { boxes.forEach(b => { b.checked = e.target.checked; }); sync(); });
+      boxes.forEach(b => b.addEventListener('change', () => { sync(); const r = ov.querySelector('input[name=pr-kind][value=pending]'); if (r) r.checked = true; }));
+    },
+    actions: [{ label: 'Huỷ', value: null }, { label: '🖨 In', value: 'ok', primary: true,
+      validate: v => v.kind === 'pending' && !v.ids.length ? 'Chọn ít nhất 1 công nhân để in phiếu đề xuất' : null }],
+    read: ov => ({ kind: (ov.querySelector('input[name=pr-kind]:checked') || {}).value, ref: ($('#pr-ref', ov) || {}).value, day: ($('#pr-day', ov) || {}).value,
+      ids: $$('input[data-pw]:checked', ov).map(b => b.dataset.pw) }),
   });
   if (action !== 'ok') return;
   if (data.kind === 'pending') {
-    const code = ctx.B.tagRateProposal(pend.map(w => w.id));
-    printApproval('', pend.map(w => ({ ...w, daily_rate: w.proposed_rate, currency: w.proposed_currency })), '', true, null, code);
-    code.then(c => { pend.forEach(w => { w.proposal_code = c; }); renderTable(); }, e => toast(e.message, 'err'));
+    const sel = pend.filter(w => data.ids.includes(w.id));
+    const code = ctx.B.tagRateProposal(sel.map(w => w.id));
+    printApproval('', sel.map(w => ({ ...w, daily_rate: w.proposed_rate, currency: w.proposed_currency })), '', true, null, code);
+    code.then(c => { sel.forEach(w => { w.proposal_code = c; }); renderTable(); }, e => toast(e.message, 'err'));
   }
   else if (data.kind === 'day') {
     const rows = W.list.filter(w => w.daily_rate != null && w.approval_date === data.day).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));

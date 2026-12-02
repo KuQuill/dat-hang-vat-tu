@@ -63,9 +63,16 @@ export function DemoBackend() {
       || db.prs.filter(x => (x.base_no || '').toUpperCase() === s).sort((a, b) => b.revision - a.revision)[0]
       || fail('Không tìm thấy phiếu ' + s);
   }
-  function nextPrBase(siteId, cat) {
+  function nextPrBase(siteId, cat, seq) {
     const code = db.sites.find(x => x.id === siteId).code; const k = 'PR:' + code + '.' + cat;
-    db.counters[k] = (db.counters[k] || 0) + 1;
+    const used = n => db.prs.some(p => (p.base_no || '').toUpperCase() === `${code}.${cat}.PR${String(n).padStart(2, '0')}`.toUpperCase());
+    if (seq) {
+      if (!(seq >= 1 && seq <= 999)) fail('Số thứ tự PR phải từ 1 đến 999');
+      if (used(seq)) fail(`Số PR ${code}.${cat}.PR${String(seq).padStart(2, '0')} đã có — chọn số khác`);
+      db.counters[k] = Math.max(db.counters[k] || 0, seq);
+      return `${code}.${cat}.PR${String(seq).padStart(2, '0')}`;
+    }
+    do { db.counters[k] = (db.counters[k] || 0) + 1; } while (used(db.counters[k]));
     return `${code}.${cat}.PR${String(db.counters[k]).padStart(2, '0')}`;
   }
   function parseAlloc(pr, line, qty, alloc) {
@@ -499,6 +506,12 @@ export function DemoBackend() {
       return Object.fromEntries(paths.filter(p => db.blobs[p] && (mgr || p.startsWith('faces/'))).map(p => [p, db.blobs[p]]));
     },
 
+    prNextSeq: (site, cat) => delay((() => {
+      const s = db.sites.find(x => x.code.toUpperCase() === String(site).toUpperCase()); if (!s) return null;
+      let n = (db.counters['PR:' + s.code + '.' + cat] || 0) + 1;
+      while (db.prs.some(p => (p.base_no || '').toUpperCase() === `${s.code}.${cat}.PR${String(n).padStart(2, '0')}`.toUpperCase())) n++;
+      return n;
+    })()),
     createPR: p => tx(() => {
       const u = req(['site', 'manager', 'admin']);
       const site = db.sites.find(s => s.code.toUpperCase() === String(p.site_code || '').trim().toUpperCase() && s.active) || fail(`Không tìm thấy dự án / công trường "${p.site_code}"`);
@@ -507,7 +520,7 @@ export function DemoBackend() {
       if (!String(p.receiver_name || '').trim() || !String(p.receiver_phone || '').trim()) fail('Nhập tên và số điện thoại người nhận hàng');
       if (!p.need_date) fail('Thiếu ngày cần hàng');
       if (p.need_date < todayISO()) fail(`Ngày cần hàng ${fmtD(p.need_date)} đã qua`);
-      const base = nextPrBase(site.id, cat); const no = base + '.R1';
+      const base = nextPrBase(site.id, cat, p.pr_seq ? +p.pr_seq : null); const no = base + '.R1';
       const pr = { id: uid(), pr_no: no, base_no: base, revision: 1, category: cat, title: String(p.title || '').trim().slice(0, 200) || no, site_id: site.id, requested_by: u.id,
                    need_date: p.need_date, delivery_place: p.delivery_place.trim(), receiver_name: p.receiver_name.trim(), receiver_phone: p.receiver_phone.trim(), note: p.note || null, status: 'cho_duyet', source: 'html', approved_by: null, approved_at: null,
                    reject_reason: null, created_at: now(), updated_at: now() };

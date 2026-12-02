@@ -170,7 +170,7 @@ VIEWS.order = {
           <label class="f"><span class="req">SĐT người nhận</span><input data-h="receiver_phone" value="${esc(d.receiver_phone)}" inputmode="tel" placeholder="vd: 0901 234 567"></label>
           <label class="f full">Diễn giải (không bắt buộc)<input data-h="title" value="${esc(d.title)}" maxlength="200" placeholder="vd: Ống cấp nước tầng 3"></label>
         </div>
-        <div class="prcode mt">Số PR: <b class="mono" id="pr-code">${esc(prCodePreview())}</b></div>
+        <div class="prcode mt" id="pr-code">${prCodeHTML()}</div>
         ${isWS() ? `<div class="ws-note mt">🏭 <b>Đặt hàng cho xưởng</b> — mỗi dòng bấm <b>＋ Chọn dự án</b> để chia số lượng cho các dự án sẽ dùng (có thể nhiều dự án). Phần chưa chia được tính là <i>dự phòng xưởng</i>.${allocSummaryHTML()}</div>` : ''}
         <div class="toolbar mt">
           <div class="small">Dự án: <b>${s ? esc(s.code + ' — ' + s.name) : '<span class="late-text">chưa chọn</span>'}</b>
@@ -269,7 +269,8 @@ INPUTS.push(e => {
   if (t.dataset.h) {
     S.draft[t.dataset.h] = t.value; saveDraft();
     if (t.dataset.h === 'site_code' && e.type === 'change') hooks.render();
-    if (t.dataset.h === 'category') { const el = $('#pr-code'); if (el) el.textContent = prCodePreview(); }
+    if (t.dataset.h === 'category') { S.draft.pr_seq = ''; saveDraft(); refreshPrCode(); }
+    if (t.dataset.h === 'pr_seq') { const h = $('#pr-seq-hint'); if (h) h.innerHTML = prSeqHint(); }
     return true;
   }
   return false;
@@ -352,10 +353,13 @@ async function submitOrder() {
     }
     saveDraft(); $$('#rows tr[data-row]').forEach(tr => refreshRow(tr.dataset.row));
   }
+  const seqTxt = String(d.pr_seq || '').trim();
+  if (!d.editing && seqTxt && !(/^\d{1,3}$/.test(seqTxt) && +seqTxt >= 1)) return showErrs(['Số thứ tự PR chỉ gồm chữ số từ 1 đến 999']);
   const noUnit = rows.map((r, i) => (!r.material_id && !r.unit.trim()) ? `Dòng ${i + 1}: vật tư mới “${r.name.trim()}” cần có đơn vị tính` : null).filter(Boolean);
   if (noUnit.length) return showErrs(noUnit);
 
   const payload = {
+    pr_seq: !d.editing && seqTxt ? +seqTxt : null,
     title: d.title.trim(), site_code: d.site_code, category: d.category, need_date: d.need_date, note: d.note, delivery_place: d.delivery_place.trim(), receiver_name: d.receiver_name.trim(), receiver_phone: d.receiver_phone.trim(),
     items: rows.map(r => Object.assign(r.material_id
       ? { material_id: r.material_id, qty: parseNum(r.qty), unit: r.unit.trim() || null, note: r.note.trim() || null }
@@ -432,7 +436,7 @@ async function allocDialog(key) {
   const n = $('.ws-note'); if (n) { const old = $('.ws-note .mt-s'); if (old) old.remove(); n.insertAdjacentHTML('beforeend', allocSummaryHTML()); }
 }
 async function clearDraftAfterSend() {
-  S.draft.rows = [newRow(), newRow(), newRow()]; S.draft.note = ''; S.draft.title = ''; S.draft.editing = null; LS.set(KEY.draft, S.draft);
+  S.draft.rows = [newRow(), newRow(), newRow()]; S.draft.note = ''; S.draft.title = ''; S.draft.pr_seq = ''; nextSeq = { key: '', n: null }; S.draft.editing = null; LS.set(KEY.draft, S.draft);
   S.draftImages.forEach(im => im._url && URL.revokeObjectURL(im._url)); S.draftImages = []; await IDB.del(KEY.draftImgs);
 }
 
@@ -471,6 +475,35 @@ function catOptions(sel) {
   return '<option value="">— Chọn hạng mục thi công —</option>' + (S.workCats || []).filter(g => g.active !== false || g.code === sel)
     .map(g => `<option value="${esc(g.code)}" ${g.code === sel ? 'selected' : ''}>${esc(g.code)} — ${esc(g.name)}</option>`).join('');
 }
+// Số PR: phần PRnn sửa được (dự án đã có PR trước khi dùng web → nhập số tiếp theo của dự án)
+let nextSeq = { key: '', n: null };
+function prCodeHTML() {
+  const d = S.draft;
+  if (d.editing) return `Số PR: <b class="mono">${esc(prCodePreview())}</b>`;
+  const s = siteByCode(d.site_code);
+  if (!s || !d.category) return `Số PR: <span class="muted">${esc(prCodePreview())}</span>`;
+  const key = `${s.code}.${d.category}`.toUpperCase();
+  if (nextSeq.key !== key) {
+    nextSeq = { key, n: null };
+    ctx.B.prNextSeq(s.code, d.category).then(n => { if (nextSeq.key === key && n) { nextSeq.n = n; refreshPrCode(); } }).catch(() => {});
+  }
+  const auto = nextSeq.n || localNextSeq();
+  return `Số PR: <b class="mono">${esc(key)}.PR</b><input data-h="pr_seq" id="pr-seq" class="mono" inputmode="numeric" maxlength="3" style="width:4.2em;text-align:center"
+      value="${esc(d.pr_seq || String(auto).padStart(2, '0'))}" aria-label="Số thứ tự PR"><b class="mono">.R1</b>
+    <div class="small muted" id="pr-seq-hint">${prSeqHint()}</div>`;
+}
+function prSeqHint() {
+  const v = String(S.draft.pr_seq || '').trim();
+  if (v && !/^\d{1,3}$/.test(v)) return '<span class="late-text">Số thứ tự PR chỉ gồm chữ số (1–999)</span>';
+  return v ? '✏ Số do bạn đặt — web sẽ báo nếu số này đã có.' : 'Tự động là số tiếp theo. Dự án đã lập PR trước khi dùng web (vd đã tới PR05) thì sửa thành số tiếp theo (06).';
+}
+function localNextSeq() {
+  const d = S.draft; const s = siteByCode(d.site_code); if (!s) return 1;
+  const prefix = `${s.code}.${d.category}.PR`.toUpperCase(); let n = 0;
+  for (const p of S.prs) { const b = (p.base_no || '').toUpperCase(); if (b.startsWith(prefix)) n = Math.max(n, parseInt(b.slice(prefix.length), 10) || 0); }
+  return n + 1;
+}
+function refreshPrCode() { const el = $('#pr-code'); if (el) el.innerHTML = prCodeHTML(); }
 function prCodePreview() {
   const d = S.draft;
   if (d.editing) return `${d.editing.base_no}.R${d.editing.revision + 1} (sau khi gửi lại)`;

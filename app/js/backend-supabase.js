@@ -97,7 +97,8 @@ export function SupaBackend() {
 
     createPR: p => rpc('create_pr', { p_site_code: p.site_code, p_category: p.category, p_need_date: p.need_date, p_items: p.items, p_title: p.title || null,
                                       p_note: p.note || null, p_delivery_place: p.delivery_place || null, p_attachments: p.attachments || null,
-                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null }),
+                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null, p_seq: p.pr_seq || null }),
+    prNextSeq: (site, cat) => rpc('pr_next_seq', { p_site_code: site, p_category: cat }),
     updatePR: (pr, p) => rpc('update_pr', { p_pr: pr, p_need_date: p.need_date, p_items: p.items, p_title: p.title || null,
                                       p_note: p.note || null, p_delivery_place: p.delivery_place || null, p_attachments: p.attachments || null,
                                       p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null }),
