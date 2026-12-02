@@ -139,6 +139,7 @@ export function SupaBackend() {
     listWorkerPrivate: () => all('worker_private', '*'),
     nextWorkerCode: division => rpc('next_worker_code', { p_division: division || 'Civil' }),
     saveWorker: p => rpc('save_worker', { p }),
+    tagRateProposal: ids => rpc('tag_rate_proposal', { p_ids: ids }),
     reviewWorkerRates: (ids, ok, note) => rpc('review_worker_rates', { p_ids: ids, p_ok: ok, p_note: note || null }),
     submitWorkerBank: (id, p) => rpc('submit_worker_bank', { p_worker: id, p }),
     reviewWorkerBank: (id, ok, note) => rpc('review_worker_bank', { p_worker: id, p_ok: ok, p_note: note || null }),

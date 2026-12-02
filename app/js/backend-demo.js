@@ -434,6 +434,13 @@ export function DemoBackend() {
       }
       return w.id;
     }),
+    tagRateProposal: ids => tx(() => {
+      req(['site', 'manager', 'admin']);
+      const list = W().filter(x => ids.includes(x.id) && x.rate_status === 'pending'); if (!list.length) fail('Không có mức lương nào đang chờ duyệt');
+      const k = 'DXL' + todayISO().slice(0, 4); db.counters[k] = (db.counters[k] || 0) + 1;
+      const code = 'DXL-' + todayISO().slice(2).replace(/-/g, '') + '-' + String(db.counters[k]).padStart(2, '0');
+      list.forEach(w => { w.proposal_code = code; }); return code;
+    }),
     reviewWorkerRates: (ids, ok, note) => tx(() => {
       const u = req(['manager', 'admin']); if (!ids.length) fail('Chưa chọn công nhân nào');
       let ref = null;

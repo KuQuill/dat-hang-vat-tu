@@ -111,7 +111,7 @@ function renderTable() {
     <tbody>${rows.map(w => {
       const p = W.priv.get(w.id);
       const rate = w.rate_status === 'pending'
-        ? `${w.daily_rate != null ? `<s class="muted">${esc(fmtRate(w.daily_rate, w.currency))}</s><br>` : ''}<span class="badge b-amber" title="Đề xuất bởi ${esc(profName(w.proposed_by))}">⏳ ${esc(fmtRate(w.proposed_rate, w.proposed_currency))}</span>`
+        ? `${w.daily_rate != null ? `<s class="muted">${esc(fmtRate(w.daily_rate, w.currency))}</s><br>` : ''}<span class="badge b-amber" title="Đề xuất bởi ${esc(profName(w.proposed_by))}">⏳ ${esc(fmtRate(w.proposed_rate, w.proposed_currency))}</span>${w.proposal_code ? `<div class="small muted">${esc(w.proposal_code)}</div>` : ''}`
         : w.rate_status === 'rejected' ? `${esc(fmtRate(w.daily_rate, w.currency)) || '—'}<br><span class="badge b-red" title="${esc(w.review_note || '')}">✖ Đề xuất bị từ chối</span>`
         : (w.daily_rate != null ? `<b>${esc(fmtRate(w.daily_rate, w.currency))}</b>${w.approval_date ? `<div class="small muted">duyệt ${esc(fmtD(w.approval_date))}</div>` : ''}` : '<span class="muted">—</span>');
       const pay = w.payment_method === 'Bank'
@@ -356,7 +356,7 @@ async function reviewRates() {
     body: `<div class="table-wrap"><table class="wk-table"><thead><tr><th><input type="checkbox" id="rv-all" checked></th><th>Mã</th><th>Họ tên</th><th>Mảng / chức vụ</th><th class="right">Hiện tại</th><th class="right">Đề xuất</th><th>Người đề xuất</th><th>Ghi chú</th></tr></thead>
       <tbody>${list.map(w => `<tr><td><input type="checkbox" data-rv value="${w.id}" checked></td><td class="mono">${esc(w.code)}</td><td>${esc(w.full_name)}</td>
         <td class="small">${esc(w.division)} · ${esc(w.position || '')}</td><td class="right">${esc(fmtRate(w.daily_rate, w.currency)) || '—'}</td>
-        <td class="right"><b>${esc(fmtRate(w.proposed_rate, w.proposed_currency))}</b></td><td class="small">${esc(profName(w.proposed_by))}<br>${esc(fmtDT(w.proposed_at))}</td>
+        <td class="right"><b>${esc(fmtRate(w.proposed_rate, w.proposed_currency))}</b></td><td class="small">${esc(profName(w.proposed_by))}<br>${esc(fmtDT(w.proposed_at))}${w.proposal_code ? `<br><b>${esc(w.proposal_code)}</b>` : ''}</td>
         <td class="small">${esc(w.proposal_note || '')}</td></tr>`).join('')}</tbody></table></div>
       <label class="f full mt">Ghi chú duyệt / lý do từ chối<input id="rv-note"></label>`,
     onOpen: ov => $('#rv-all', ov).addEventListener('change', e => $$('input[data-rv]', ov).forEach(x => { x.checked = e.target.checked; })),
@@ -393,7 +393,11 @@ async function printDialog() {
     read: ov => ({ kind: (ov.querySelector('input[name=pr-kind]:checked') || {}).value, ref: ($('#pr-ref', ov) || {}).value, day: ($('#pr-day', ov) || {}).value }),
   });
   if (action !== 'ok') return;
-  if (data.kind === 'pending') printApproval('', pend.map(w => ({ ...w, daily_rate: w.proposed_rate, currency: w.proposed_currency })), '', true);
+  if (data.kind === 'pending') {
+    const code = ctx.B.tagRateProposal(pend.map(w => w.id));
+    printApproval('', pend.map(w => ({ ...w, daily_rate: w.proposed_rate, currency: w.proposed_currency })), '', true, null, code);
+    code.then(c => { pend.forEach(w => { w.proposal_code = c; }); renderTable(); }, e => toast(e.message, 'err'));
+  }
   else if (data.kind === 'day') {
     const rows = W.list.filter(w => w.daily_rate != null && w.approval_date === data.day).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
     const refsOf = [...new Set(rows.map(w => w.approval_ref).filter(Boolean))];
@@ -415,11 +419,13 @@ function fmtCur(c, v) {
 }
 const driveThumb = u => { const m = String(u || '').match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=|thumbnail\?id=)([\w-]{10,})/); return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w200` : ''; };
 
-async function printApproval(ref, rows, note, pending = false, date = null) {
+async function printApproval(ref, rows, note, pending = false, date = null, proposalCode = null) {
   // Mở cửa sổ NGAY trong cú bấm (sau đó mới tải ảnh) để trình duyệt không chặn pop-up
   const win = window.open('', '_blank'); if (!win) return toast('Trình duyệt chặn cửa sổ in — cho phép pop-up rồi thử lại', 'err');
   win.document.write('<!doctype html><meta charset="utf-8"><title>Đang chuẩn bị phiếu…</title><p style="font:14px Arial;padding:20px">Đang chuẩn bị phiếu phê duyệt…</p>');
   const mgr = isMgr();
+  let dxl = '';
+  if (proposalCode) { try { dxl = await proposalCode; } catch (e) { win.close(); return; } }
   const paths = [...new Set(rows.map(w => w.face_path).filter(Boolean))];
   let urls = {};
   try { for (let i = 0; i < paths.length; i += 100) Object.assign(urls, await ctx.B.workerFileUrls(paths.slice(i, i + 100))); } catch { /* in không ảnh */ }
@@ -430,7 +436,7 @@ async function printApproval(ref, rows, note, pending = false, date = null) {
   const projTxt = site ? site.name.toUpperCase() : projs.join(', ') || 'MEKOCONS';
   const d = fmtD(date || todayISO());
   const logo = new URL('icons/logo.png', document.baseURI).href;
-  const title = (ref || (pending ? 'DE_XUAT' : 'DUYET_' + (date || todayISO()))).replace(/[\\/:*?"<>|]/g, '-') + '_PHE_DUYET_LUONG';
+  const title = (ref || dxl || (pending ? 'DE_XUAT' : 'DUYET_' + (date || todayISO()))).replace(/[\\/:*?"<>|]/g, '-') + '_PHE_DUYET_LUONG';
   const body = rows.map((w, i) => {
     const cur = W.list.find(x => x.id === w.id) || {};
     const pay = w.payment_method === 'Bank'
@@ -477,13 +483,14 @@ tr{break-inside:avoid}thead{display:table-header-group}
 </style></head><body><section class="sheet">
 <div class="head"><div class="logo"><img src="${esc(logo)}" alt="MekoCons"></div>
 <div class="title"><div class="co">MekoCons E&amp;C Co., LTD</div><h2>WORKER RATE APPROVAL</h2><div class="vt">PHIẾU PHÊ DUYỆT MỨC LƯƠNG CÔNG NHÂN</div>
-<p>Project / Dự án: <b>${esc(projTxt)}</b> · Ref: <b>${ref ? esc(ref) : pending ? 'cấp khi duyệt / on approval' : '—'}</b> · ${pending ? 'Ngày / Date' : 'Ngày duyệt / Approved'}: <b>${esc(d)}</b></p></div><div></div></div>
+<p>Project / Dự án: <b>${esc(projTxt)}</b> · ${dxl ? `Số đề xuất / Proposal: <b>${esc(dxl)}</b>` : `Ref: <b>${ref ? esc(ref) : pending ? 'cấp khi duyệt / on approval' : '—'}</b>`} · ${pending ? 'Ngày / Date' : 'Ngày duyệt / Approved'}: <b>${esc(d)}</b></p></div><div></div></div>
 <h3 class="sec">Workers <span class="vn">${pending ? 'Công nhân chờ duyệt mức lương' : 'Công nhân đã duyệt mức lương'} – ${rows.length} người</span></h3>
 <div class="tw"><table><thead><tr><th>No.</th><th>Ảnh<small>Face</small></th><th>Mã số<small>Code</small></th><th>Họ tên<small>Full name</small></th><th>Mảng<small>Division</small></th>
 <th>Chức vụ<small>Position</small></th><th>Tổ trưởng<small>Team leader</small></th><th>${pending ? 'Mức lương đề xuất<small>Proposed daily rate</small>' : 'Mức lương / ngày<small>Daily rate</small>'}</th>
 <th>Thanh toán<small>Payment</small></th><th>Dự án<small>Projects</small></th><th style="width:150px">PM ghi chú / sửa<small>PM remark</small></th></tr></thead>
 <tbody>${body}</tbody></table></div>
 ${note ? `<p class="hint">Ghi chú duyệt / Approval note: ${esc(note)}</p>` : ''}
+${dxl ? `<p class="hint"><b>Duyệt qua Telegram:</b> gửi phiếu này lên nhóm dự án, ghi số <b>${esc(dxl)}</b>, tag người duyệt (PM / BGĐ / CEO) và <b>@QuillMKC_bot</b>. Người duyệt reply <b>Approve</b> → bot tự duyệt trên web. / Post this sheet to the project group with the proposal number, tag the approver and @QuillMKC_bot; the approver replies Approve.</p>` : ''}
 <p class="hint">PM xác nhận mức lương trên. Công nhân chỉ được đưa vào bảng lương sau khi phiếu này được ký; sau khi ký, quản lý bấm Duyệt trên trang Công nhân (web vật tư). / Workers go on payroll only after the PM signs; then a manager approves the rate on the Workers page.</p>
 <h3 class="sec">Signatures <span class="vn">Ký xác nhận</span></h3>
 <div class="sigs"><div class="sig"><b>Prepared by</b><span class="r">Người lập</span><div class="pad"></div><div class="pv">Họ tên / Name: ..................................................</div><div class="pv">Ngày / Date: ......../......../........</div></div>
