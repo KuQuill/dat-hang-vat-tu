@@ -320,7 +320,7 @@ dialog button.dg{color:var(--danger)}
 }
 .pv{display:none}
 .remx{max-width:200px;white-space:normal;overflow-wrap:anywhere}
-td.mlc label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}td.mlc input{width:auto;margin:0}td.mloff span{color:#9AA5A0}
+td.mlc label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}td.mlc .mlr{display:block;width:84px;margin:3px auto 0;text-align:right;font-size:12px;padding:2px 4px}td.mloff .mlr{display:none}td.mlc .mlr:placeholder-shown{border-style:dashed}td.mlc input{width:auto;margin:0}td.mloff span{color:#9AA5A0}
 </style>
 </head>
 <body data-tab="2">
@@ -521,6 +521,7 @@ const NOSUN=['Đầu bếp','Vệ sinh'];
 // Tiền cơm công trường: chỉ CN được tích (hoặc vị trí trong danh sách) / site meal only for ticked workers or listed positions
 const nzP=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().trim();
 function mealPos(w){const L=String(S.meta.siteMealPos||'').split(/[,;]/).map(nzP).filter(Boolean),p=nzP(w&&w.pos);return !!p&&L.some(x=>p===x||p.includes(x))}
+function mealRateOf(w,curr){const v=w&&(S.mlRate||{})[w.id];return v!==undefined&&v!==''?num(v):num((S.meta.siteMeal||{})[curr])}
 function mealOn(w){if(!w)return false;const o=(S.mlOn||{})[w.id];return o===undefined?mealPos(w):!!o}// không tính OT Chủ nhật ở xưởng / no Sunday OT premium in the workshop
 const LOCS=[['ws','Tại xưởng','At workshop'],['proj','Dự án','At project']];
 const STATUS=[['active','Đang làm','Active'],['left','Đã nghỉ','Resigned']];
@@ -625,9 +626,9 @@ function paySheetHTML(src){const W=src==='ws',K=x=>W?'ws.'+x:x,f=(l,a)=>`<div cl
     ${W?'':f('PC tăng ca (USD) / OT allow. (USD)','type="text" inputmode="decimal" class="money" data-m="otAllow.USD"')}
     ${W?'':f('PC tăng ca (VND) / OT allow. (VND)','type="text" inputmode="decimal" class="money" data-m="otAllow.VND"')}
     ${W?'':f('PC tăng ca (Riel) / OT allow. (Riel)','type="text" inputmode="decimal" class="money" data-m="otAllow.KHR"')}
-    ${W?'':f('Tiền cơm / công (USD) / Meal per day (USD)','type="text" inputmode="decimal" class="money" data-m="siteMeal.USD"')}
-    ${W?'':f('Tiền cơm / công (VND) / Meal per day (VND)','type="text" inputmode="decimal" class="money" data-m="siteMeal.VND"')}
-    ${W?'':f('Tiền cơm / công (Riel) / Meal per day (Riel)','type="text" inputmode="decimal" class="money" data-m="siteMeal.KHR"')}
+    ${W?'':f('Tiền cơm chung / công (USD) – mức riêng điền ở bảng / Default meal per day (USD)','type="text" inputmode="decimal" class="money" data-m="siteMeal.USD"')}
+    ${W?'':f('Tiền cơm chung / công (VND) – mức riêng điền ở bảng / Default meal per day (VND)','type="text" inputmode="decimal" class="money" data-m="siteMeal.VND"')}
+    ${W?'':f('Tiền cơm chung / công (Riel) – mức riêng điền ở bảng / Default meal per day (Riel)','type="text" inputmode="decimal" class="money" data-m="siteMeal.KHR"')}
     ${W?'':f('Vị trí tự động được tiền cơm (phẩy ngăn cách) / Positions with meal','type="text" data-m="siteMealPos" placeholder="Tài xế, Lái xe"')}
     ${W?'<label class="chk"><input type="checkbox" class="sunAll"> Nhân hệ số CN cho cả ngày công CN / Also apply to Sunday regular day</label>':''}
     <label class="chk"><input type="checkbox" class="showOT"> Hiện cột OT (giờ) / Show OT columns</label>
@@ -730,7 +731,7 @@ const blankWorker=o=>({id:uid(),code:'',name:'',group:'',lead:'',pos:'',rate:'',
   payMethod:'cash',bankName:'',bankAcc:'',bankHolder:'',qr:null,qrUrl:'',faceUrl:'',idUrl:'',projs:'',inCsv:true,...o});
 function fresh(seed=true){
   const S={v:2,meta:{project:'CAO SU MEKONG',pcode:'',wrNo:'1',wrDate:'2026-09-15',plNo:'1',reportDate:'2026-09-15',start:'2026-09-01',days:15,hoursDay:8,otMult:1.5,otThr:3,otAllow:{USD:1,VND:25000,KHR:4000},siteMeal:{USD:1,VND:25000,KHR:4000},siteMealPos:'Tài xế, Lái xe, Driver',showOT:false,rev:'1',otMultSun:2,sunAll:false,wsCode:'MKD',wsRev:'1',wsName:'MEKONG DECOR',meal:{rate:4,curr:'USD',mode:'present'},ws:{hoursDay:8,otMult:1.5,otThr:3,otAllow:{USD:1,VND:25000,KHR:4000}}},
-    workers:[],pay:[],att:{},ot:{},adv:{},rem:{},mlOn:{},note:'',logo:null,tab:2,f1:'all',lang:'vi',groups:DEF_GROUPS.map(g=>({...g})),projects:blankProjects(),projV:2,wsBrush:'p1',wp:{},wpo:{},wl:{},sh:{},fd:{},imp:null,impLog:[],gs:'',wsLoc:'ws',note2:'',cashier:{name:'',bankName:'',bankAcc:'',bankHolder:'',qr:null},sign:blankSign()};
+    workers:[],pay:[],att:{},ot:{},adv:{},rem:{},mlOn:{},mlRate:{},note:'',logo:null,tab:2,f1:'all',lang:'vi',groups:DEF_GROUPS.map(g=>({...g})),projects:blankProjects(),projV:2,wsBrush:'p1',wp:{},wpo:{},wl:{},sh:{},fd:{},imp:null,impLog:[],gs:'',wsLoc:'ws',note2:'',cashier:{name:'',bankName:'',bankAcc:'',bankHolder:'',qr:null},sign:blankSign()};
   if(seed)SEED.forEach(r=>{const w=blankWorker({code:r[0],name:r[1],group:r[2],lead:r[3],pos:r[4],rate:r[5]});S.workers.push(w);
     const rid=uid();S.pay.push({rid,wid:w.id,g:w.group});S.att[rid]=Array.from({length:MAXD},(_,i)=>r[6][i]?String(r[6][i]):'')});
   return S;
@@ -752,7 +753,7 @@ if(!S)S=fresh();
 function migrate(){const f=fresh(false);for(const k in f)if(S[k]===undefined)S[k]=f[k];
   if(!S.meta.ws){const oa=typeof S.meta.otAllow==='object'&&S.meta.otAllow?{...S.meta.otAllow}:{USD:1,VND:25000,KHR:4000};S.meta.ws={hoursDay:S.meta.hoursDay??8,otMult:S.meta.otMult??1.5,otThr:S.meta.otThr??3,otAllow:oa}}
   for(const k in f.meta)if(S.meta[k]===undefined)S.meta[k]=f.meta[k];
-  if(!S.mlOn||typeof S.mlOn!=='object')S.mlOn={};if(S.meta.siteMealPos===undefined)S.meta.siteMealPos='Tài xế, Lái xe, Driver';
+  if(!S.mlOn||typeof S.mlOn!=='object')S.mlOn={};if(!S.mlRate||typeof S.mlRate!=='object')S.mlRate={};if(S.meta.siteMealPos===undefined)S.meta.siteMealPos='Tài xế, Lái xe, Driver';
   {const d={USD:1,VND:25000,KHR:4000},o=S.meta.siteMeal=(typeof S.meta.siteMeal==='object'&&S.meta.siteMeal)||{};CURR.forEach(c=>{if(o[c.k]===undefined)o[c.k]=d[c.k]})}
   if(typeof S.meta.otAllow!=='object'||!S.meta.otAllow)S.meta.otAllow={USD:1,VND:25000,KHR:4000};
   else{const d={USD:1,VND:25000,KHR:4000};CURR.forEach(c=>{if(S.meta.otAllow[c.k]===undefined)S.meta.otAllow[c.k]=d[c.k]})}
@@ -791,7 +792,7 @@ const rowGroup=r=>{const w=wk(r.wid);return w&&w.group?w.group:r.g};
 function calc(r){
   const n=ND(),w=wk(r.wid),A=att(r.rid),O=ot(r.rid),WS=srcOf(r)==='ws',M=WS?S.meta.ws:S.meta,thr=num(M.otThr),d=dates(),
     noSun=WS&&!!w&&NOSUN.includes(w.pos),mN=num(M.otMult),mS=WS&&!noSun?num(S.meta.otMultSun):mN,sunAll=WS&&!noSun&&!!S.meta.sunAll,hd=Math.max(1,num(M.hoursDay));
-  const curr=(w&&w.curr)||'USD',rate=num(w&&w.rate),oaRate=num((M.otAllow||{})[curr]),mlRate=WS||!mealOn(w)?0:num((S.meta.siteMeal||{})[curr]),PW=WS?wp(r.rid):null,PO=WS?wpo(r.rid):null;
+  const curr=(w&&w.curr)||'USD',rate=num(w&&w.rate),oaRate=num((M.otAllow||{})[curr]),mlRate=WS||!mealOn(w)?0:mealRateOf(w,curr),PW=WS?wp(r.rid):null,PO=WS?wpo(r.rid):null;
   let wd=0,oh=0,od=0,sal=0,otsal=0,oa=0,ohs=0,wds=0;const pj={};
   for(let i=0;i<n;i++){const a=num(A[i]),o=num(O[i]);if(!a&&!o)continue;const sun=dow(d[i])===0;
     // Công trường: OT mọi ngày × hệ số OT. Xưởng: OT ngày CN × hệ số CN / Site: one OT multiplier. Workshop: Sunday OT multiplier
@@ -920,7 +921,7 @@ function render2(kind='screen',src='site'){
       <td class="t" data-wf="${rid}:lead" data-noi18n></td><td class="t" data-wf="${rid}:pos"></td>${WS?locCell(r,P):''}${showRate?`<td class="n" data-wf="${rid}:rate"></td>`:''}
       ${showDays?d.map((_,i)=>cell('a',rid,i,att(rid)[i])).join(''):''}${showOT?d.map((_,i)=>cell('o',rid,i,ot(rid)[i])).join(''):''}
       <td class="calc" data-c="wd:${rid}"></td><td class="calc" data-c="oh:${rid}"></td><td class="calc" data-c="sal:${rid}"></td><td class="calc" data-c="otsal:${rid}"></td>
-      ${inp('adv',rid)}${WS?'':`<td class="calc" data-c="oa:${rid}"></td>${P?`<td class="calc" data-c="ml:${rid}"></td>`:`<td class="calc mlc"><label title="Tích = công nhân này được tiền cơm / tick = gets meal allowance"><input type="checkbox" data-mlon="${rid}"> <span data-c="ml:${rid}"></span></label></td>`}`}<td class="calc" data-c="tot:${rid}"></td>${inp('rem',rid)}
+      ${inp('adv',rid)}${WS?'':`<td class="calc" data-c="oa:${rid}"></td>${P?`<td class="calc" data-c="ml:${rid}"></td>`:`<td class="calc mlc"><label title="Tích = công nhân này được tiền cơm / tick = gets meal allowance"><input type="checkbox" data-mlon="${rid}"> <span data-c="ml:${rid}"></span></label><input class="mlr money" data-mlr="${rid}" inputmode="decimal" aria-label="Tiền cơm / ngày của người này / Meal per day for this worker"></td>`}`}<td class="calc" data-c="tot:${rid}"></td>${inp('rem',rid)}
       ${pay?'<td class="k-sign"></td>':''}${P?'':`<td class="del">${WS&&no>1?`<button type="button" data-cpy="${rid}" title="Chép công &amp; dự án từ dòng trên / Copy days &amp; projects from the row above">⤒</button>`:''}<button type="button" data-delr="${rid}" aria-label="Xoá dòng / Remove row">×</button></td>`}</tr>`});
     if(!P)body+=`<tr class="addrow"><td colspan="${C}"><button class="add stk" type="button" data-addr="${G.k}" data-addsrc="${src}">+ Thêm công nhân${G.k==='_ALL'?'':' '+G.k} / Add ${G.k==='_ALL'?'':G.k+' '}worker</button></td></tr>`;
     if(rows.length)body+=`<tr class="sub"><td colspan="${WS?6:5}" class="l">TỔNG / SUBTOTAL${G.k==='_ALL'?'':' – '+G.k.toUpperCase()}</td>${showRate?'<td></td>':''}${showDays?d.map((_,i)=>`<td data-s="d:${gi}:${i}"></td>`).join(''):''}${showOT?d.map((_,i)=>`<td data-s="o:${gi}:${i}"></td>`).join(''):''}
@@ -946,6 +947,9 @@ function refresh2(src='site'){
   rqa(src,'.pick').forEach(inp=>{if(inp===document.activeElement)return;const[rid,f]=inp.dataset.pick.split(':');const r=R.find(x=>x.rid===rid),w=r&&wk(r.wid);inp.value=w?(w[f]||''):''});
   const WS=src==='ws',MONEYK=WS?['sal','otsal','adv','tot']:['sal','otsal','adv','oa','ml','tot'];
   rqa(src,'[data-mlon]').forEach(cb=>{const r=R.find(x=>x.rid===cb.dataset.mlon),w=r&&wk(r.wid);cb.checked=mealOn(w);cb.disabled=!w;const o=w&&(S.mlOn||{})[w.id];cb.parentNode.title=!w?'':o===undefined?(mealPos(w)?'Tự động theo vị trí '+w.pos+' – bỏ tích nếu không hỗ trợ':'Tích để hỗ trợ tiền cơm cho công nhân này'):'Chọn tay / set manually';cb.closest('td').classList.toggle('mloff',!cb.checked)});
+  rqa(src,'[data-mlr]').forEach(inp=>{const r=R.find(x=>x.rid===inp.dataset.mlr),w=r&&wk(r.wid),cur=(w&&w.curr)||'USD';inp.disabled=!w;
+    inp.placeholder=fmtIn(String(num((S.meta.siteMeal||{})[cur])||''))+' /ngày';inp.title='Tiền cơm 1 ngày của người này ('+cur+') – bỏ trống = mức chung ở phần cài đặt / Meal per day for this worker – blank = default rate';
+    if(inp!==document.activeElement){const v=w?(S.mlRate||{})[w.id]:undefined;inp.value=v!==undefined&&v!==''?fmtIn(String(v)):''}});
   rqa(src,'[data-c]').forEach(td=>{const[k,rid]=td.dataset.c.split(':');const c=C[rid];if(!c)return;
     if(k==='wd'||k==='oh')td.textContent=dn(c[k]);else{td.textContent=fmtCur(c.curr,c[k]);if(k==='tot')td.classList.toggle('neg',c.tot<-.004)}
     if(k==='ml')td.title=c.mlRate?`${dn(c.wd)} công × ${fmtCur(c.curr,c.mlRate)} / days × rate`:'';
@@ -1342,6 +1346,7 @@ document.addEventListener('input',e=>{const el=e.target;if(el.tagName==='SELECT'
     mSet(k,iv(el));
     $$(`[data-m="${k}"]`).forEach(o=>{if(o!==el)o.value=el.value});
     if(el.hasAttribute('data-rerender'))return save();renderHead();if(/^(ws\.|otMultSun)/.test(k))refresh2('ws');else if(/^(hoursDay|otMult|otThr|otAllow|siteMeal)/.test(k))refresh2('site');return save()}
+  if(el.dataset.mlr){const r=S.pay.find(x=>x.rid===el.dataset.mlr),w=r&&wk(r.wid);if(w){S.mlRate=S.mlRate||{};const v=iv(el).trim();if(v==='')delete S.mlRate[w.id];else S.mlRate[w.id]=v;refresh2('site');save()}return}
   if(el.dataset.w){const[id,k]=el.dataset.w.split(':');const w=wk(id);w[k]=iv(el);
     if(k==='code')markDup();if(k==='approved'){el.parentElement.classList.toggle('pend',!el.value);count1()}return save()}
   if(el.dataset.a){if(/[a-z]/i.test(el.value))return;const[id,i]=el.dataset.a.split(':');att(id)[+i]=el.value;fdf(id)[+i]='';if(num(el.value)!==.5)shf(id)[+i]='';refresh2(rsrc(id));return save()}
@@ -1451,11 +1456,11 @@ function csv1(){return[['Project','Ref','Date','Code','Full name','Division','Po
     w.payMethod==='bank'?'Bank':'Cash',w.payMethod==='bank'?w.bankName:'',w.payMethod==='bank'?w.bankAcc:'',w.payMethod==='bank'?w.bankHolder:'',w.qr?'Yes':'No'])]}
 function csv2(src='site'){const d=dates(),WS=src==='ws',PJ=WS?S.projects:[],f=v=>+(+v).toFixed(2);
   const pn=v=>v.split('|').map(x=>(projOf(x)||{}).name||'Unassigned').join(' + ');
-  const head=['Project','Ref','Date','Period start','Period end','Division','No','Code','Full name','Team leader','Position','Status','Currency','Daily rate',...d,...(WS?d.map(x=>'Project '+x):[]),...(WS?d.map(x=>'Location '+x):[]),...d.map(x=>'OT '+x),...(WS?d.map(x=>'OT project '+x):[]),'Work days','OT hours','Salary','OT pay','Advance',...(WS?[]:['OT allowance','Meal allowance']),'Total',...PJ.flatMap(p=>[p.name+' – days',p.name+' – cost']),...(WS?['Unassigned – days','Unassigned – cost']:[]),'Remark'];
+  const head=['Project','Ref','Date','Period start','Period end','Division','No','Code','Full name','Team leader','Position','Status','Currency','Daily rate',...d,...(WS?d.map(x=>'Project '+x):[]),...(WS?d.map(x=>'Location '+x):[]),...d.map(x=>'OT '+x),...(WS?d.map(x=>'OT project '+x):[]),'Work days','OT hours','Salary','OT pay','Advance',...(WS?[]:['OT allowance','Meal per day','Meal allowance']),'Total',...PJ.flatMap(p=>[p.name+' – days',p.name+' – cost']),...(WS?['Unassigned – days','Unassigned – cost']:[]),'Remark'];
   const rows=[head];let no=0;groupsOf(src).forEach(G=>rowsOf(src).filter(r=>inGroup(r,G)&&r.wid).forEach(r=>{no++;const w=wk(r.wid),c=calc(r),x=k=>c.pj[k]?[f(c.pj[k].days),f(c.pj[k].cost)]:['',''];
     rows.push([WS?S.meta.wsName:S.meta.project,WS?refW():refPL(),S.meta.reportDate,d[0],d[d.length-1],WS?w.group:G.k,no,w.code,w.name,w.lead,w.pos,w.status==='left'?'Resigned':'Active',c.curr,num(w.rate),
       ...d.map((_,i)=>{const v=dispAtt(r.rid,i);return v===''?'':isNaN(+v)?v:+v}),...(WS?d.map((_,i)=>num(att(r.rid)[i])&&wp(r.rid)[i]?pn(wp(r.rid)[i]):''):[]),...(WS?d.map((_,i)=>num(att(r.rid)[i])?(wl(r.rid)[i]==='p'?'Project site':'Workshop'):''):[]),...d.map((_,i)=>num(ot(r.rid)[i])||''),...(WS?d.map((_,i)=>num(ot(r.rid)[i])?((projOf(otProj(r.rid,i))||{}).name||'Unassigned'):''):[]),
-      f(c.wd),f(c.oh),f(c.sal),f(c.otsal),c.adv,...(WS?[]:[f(c.oa),f(c.ml)]),f(c.tot),...PJ.flatMap(p=>x(p.id)),...(WS?x(''):[]),S.rem[r.rid]||''])}));return rows}
+      f(c.wd),f(c.oh),f(c.sal),f(c.otsal),c.adv,...(WS?[]:[f(c.oa),f(c.mlRate),f(c.ml)]),f(c.tot),...PJ.flatMap(p=>x(p.id)),...(WS?x(''):[]),S.rem[r.rid]||''])}));return rows}
 function csv3(){const L=dsRows();
   const head=['Project','Ref','Date','Currency','No','Code','Full name','Division','Amount','Site amount','Workshop amount','Payment method','Bank name','Account no','Account holder'];
   const rows=[head];let no=0;CURR.forEach(cc=>L.filter(m=>m.curr===cc.k).forEach(m=>{no++;const w=m.w,b=w.payMethod==='bank',f=v=>+v.toFixed(cc.dec||0);
@@ -1697,7 +1702,7 @@ const KM=[
  ['Tiền mặt – chuyển cho thủ quỹ','សាច់ប្រាក់ – ផ្ទេរទៅបេឡាករ'],['Tiền mặt','សាច់ប្រាក់'],['tiền mặt','សាច់ប្រាក់'],['Chuyển khoản trực tiếp cho CN','ផ្ទេរផ្ទាល់ទៅកម្មករ'],['Chuyển khoản','ផ្ទេរតាមធនាគារ'],
  ['chưa nhập','មិនទាន់បញ្ចូល'],['Bấm để thêm ảnh chữ ký (tuỳ chọn)','ចុចដើម្បីបន្ថែមរូបហត្ថលេខា (ស្រេចចិត្ត)'],['Bấm để thêm','ចុចដើម្បីបន្ថែម'],['bấm để thêm','ចុចដើម្បីបន្ថែម'],['ảnh nhỏ','រូបតូច'],
  ['nhập 1 = đủ ngày, 0.5 = nửa ngày','1 = ពេញមួយថ្ងៃ, 0.5 = កន្លះថ្ងៃ'],['=Lương','ប្រាក់ឈ្នួល'],['=Lương OT','ប្រាក់ម៉ោងបន្ថែម'],['=Tạm ứng','ប្រាក់បុរេប្រទាន'],
- ['=PC tăng ca','ប្រាក់ឧបត្ថម្ភ OT'],['=Tiền cơm','ប្រាក់បាយ'],['=Tài xế','អ្នកបើកបរ'],['Vị trí tự động được tiền cơm','មុខតំណែងទទួលប្រាក់បាយ'],['Tiền cơm / công','ប្រាក់បាយ / ថ្ងៃ'],['=Thành tiền','សរុបទឹកប្រាក់'],['=Ghi chú','កំណត់ចំណាំ'],['=Ký nhận','ហត្ថលេខាទទួល'],['=Công','ថ្ងៃ'],
+ ['=PC tăng ca','ប្រាក់ឧបត្ថម្ភ OT'],['=Tiền cơm','ប្រាក់បាយ'],['=Tài xế','អ្នកបើកបរ'],['Vị trí tự động được tiền cơm','មុខតំណែងទទួលប្រាក់បាយ'],['Tiền cơm chung / công','ប្រាក់បាយទូទៅ / ថ្ងៃ'],['mức riêng điền ở bảng','អត្រាផ្ទាល់ខ្លួនបំពេញក្នុងតារាង'],['=Thành tiền','សរុបទឹកប្រាក់'],['=Ghi chú','កំណត់ចំណាំ'],['=Ký nhận','ហត្ថលេខាទទួល'],['=Công','ថ្ងៃ'],
  ['NGÀY CÔNG','ថ្ងៃធ្វើការ'],['TĂNG CA (giờ','ម៉ោងបន្ថែម (ម៉ោង'],['· TỔNG','· សរុប'],['TỔNG / SUBTOTAL','សរុបរង / SUBTOTAL'],['TỔNG CỘNG / GRAND TOTAL','សរុបរួម / GRAND TOTAL'],
  ['Ngày đầu kỳ','ថ្ងៃចាប់ផ្តើមវគ្គ'],['Số ngày trong kỳ','ចំនួនថ្ងៃក្នុងវគ្គ'],['Giờ / ngày công','ម៉ោង / ថ្ងៃធ្វើការ'],['Hệ số OT','មេគុណ OT'],['PC tăng ca khi OT >','ប្រាក់ឧបត្ថម្ភពេល OT >'],
  ['PC tăng ca','ប្រាក់ឧបត្ថម្ភ OT'],['(giờ)','(ម៉ោង)'],['Hiện cột OT','បង្ហាញជួរ OT'],['Chọn công nhân','ជ្រើសកម្មករ'],['Chọn mã','ជ្រើសកូដ'],
