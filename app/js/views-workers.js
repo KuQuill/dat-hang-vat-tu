@@ -213,6 +213,7 @@ async function workerDialog(w) {
       <label class="f">Chức vụ<input id="wk-pos" list="wk-pos-list" value="${esc(w ? w.position || '' : '')}"><datalist id="wk-pos-list">${POSITIONS.map(p => `<option>${esc(p)}</option>`).join('')}</datalist></label>
       <label class="f">Tổ trưởng<input id="wk-lead" list="wk-lead-list" value="${esc(w ? w.team_leader || '' : '')}"><datalist id="wk-lead-list">${[...new Set(W.list.map(x => x.team_leader).filter(Boolean))].sort().map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label>
       <label class="f"><span>Trạng thái</span><select id="wk-status"><option value="Active" ${!w || w.status === 'Active' ? 'selected' : ''}>Đang làm (Active)</option><option value="Resigned" ${w && w.status === 'Resigned' ? 'selected' : ''}>Đã nghỉ (Resigned)</option></select></label>
+      <label class="f"><span>Nhận lương</span><select id="wk-pay"><option value="Cash" ${!w || w.payment_method !== 'Bank' ? 'selected' : ''}>💵 Tiền mặt (Cash)</option><option value="Bank" ${w && w.payment_method === 'Bank' ? 'selected' : ''}>🏦 Chuyển khoản (Bank)</option></select></label>
       <div class="f full"><span>Dự án đang làm</span><div class="wk-proj-pick">${projList.map(c => `<label class="chk"><input type="checkbox" data-wkp value="${esc(c)}" ${(w ? w.projects || [] : [mySiteCode()]).includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</div></div>
       <fieldset class="f full wk-rate"><legend>Mức lương / ngày ${mgr ? '' : '<span class="small muted">(gửi quản lý duyệt)</span>'}</legend>
         ${w && w.daily_rate != null ? `<div class="small muted">Đang hiệu lực: <b>${esc(fmtRate(w.daily_rate, w.currency))}</b>${w.approval_date ? ` — duyệt ${esc(fmtD(w.approval_date))}` : ''}${w.approval_ref ? ` (${esc(w.approval_ref)})` : ''}</div>` : ''}
@@ -228,8 +229,16 @@ async function workerDialog(w) {
       </div></div>
       <label class="f full">Ghi chú<input id="wk-note" value="${esc(w ? w.note || '' : '')}"></label>
       </div>
-      <p class="small muted">Số tài khoản ngân hàng: bấm nút 💳 ở dòng công nhân.</p>`,
+      <p class="small muted" id="wk-pay-hint"></p>`,
     onOpen: ov => {
+      const payUI = () => {
+        const bank = $('#wk-pay', ov).value === 'Bank';
+        $('.wk-slot[data-slot="qr"]', ov).style.display = bank ? '' : 'none';
+        $('#wk-pay-hint', ov).innerHTML = bank
+          ? '🏦 Chuyển khoản: chụp QR nhận tiền ở trên, hoặc lưu xong bấm nút 💳 ở dòng công nhân để nhập số tài khoản' + (mgr ? '.' : ' (gửi quản lý duyệt).')
+          : '💵 Nhận tiền mặt: không cần số tài khoản / QR.';
+      };
+      $('#wk-pay', ov).addEventListener('change', payUI); payUI();
       $('#wk-div', ov).addEventListener('change', async e => { if (!w) { try { $('#wk-code', ov).value = await ctx.B.nextWorkerCode(e.target.value); } catch { /* giữ mã cũ */ } } });
       $('#wk-face', ov).addEventListener('click', async () => {
         try { const r = await pickPhoto('faces'); if (r) { facePath = r.path; $('#wk-face-st', ov).innerHTML = `✅ ảnh mới <img src="${r.url}" alt="" class="wk-thumb">`; } }
@@ -257,9 +266,10 @@ async function workerDialog(w) {
     read: ov => ({ id: w ? w.id : null, code: $('#wk-code', ov).value.replace(/\s/g, '').toUpperCase(), full_name: $('#wk-name', ov).value,
       division: $('#wk-div', ov).value, position: $('#wk-pos', ov).value, team_leader: $('#wk-lead', ov).value, status: $('#wk-status', ov).value,
       projects: $$('input[data-wkp]:checked', ov).map(x => x.value), daily_rate: $('#wk-rate', ov).value.replace(/[,\s]/g, ''),
-      currency: $('#wk-cur', ov).value, rate_note: $('#wk-rnote', ov).value, note: $('#wk-note', ov).value, face_path: facePath || null }),
+      currency: $('#wk-cur', ov).value, payment_method: $('#wk-pay', ov).value, rate_note: $('#wk-rnote', ov).value, note: $('#wk-note', ov).value, face_path: facePath || null }),
   });
   if (action !== 'ok') return;
+  if (data.payment_method !== 'Bank') qr = null;
   const changedRate = data.daily_rate !== '' && (!w || Number(data.daily_rate) !== Number(w.daily_rate) || data.currency !== w.currency);
   const waits = [changedRate && !mgr ? 'mức lương' : '', qr && !mgr ? 'QR nhận tiền' : ''].filter(Boolean);
   await act(async () => {
