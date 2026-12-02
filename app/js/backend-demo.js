@@ -412,6 +412,14 @@ export function DemoBackend() {
     },
     async listWorkerPrivate() { return delay(['manager', 'admin'].includes((me() || {}).role) ? clone(WP()) : []); },
     async nextWorkerCode(division) { req(['site', 'manager', 'admin']); return delay(nextWorkerCode(division)); },
+    deleteWorker: id => tx(() => {
+      req(['manager', 'admin']);
+      const w = W().find(x => x.id === id) || fail('Không tìm thấy công nhân');
+      const p = WP().find(x => x.worker_id === id) || {};
+      for (const k of [w.face_path, p.id_photo_path, p.qr_path]) if (k) delete db.blobs[k];
+      db.workers = W().filter(x => x.id !== id); db.workerPrivate = WP().filter(x => x.worker_id !== id);
+      return { code: w.code, full_name: w.full_name, paths: [] };
+    }),
     saveWorker: p => tx(() => {
       const u = req(['site', 'manager', 'admin']); const mgr = ['manager', 'admin'].includes(u.role);
       const rate = p.daily_rate === '' || p.daily_rate == null ? null : Number(p.daily_rate);

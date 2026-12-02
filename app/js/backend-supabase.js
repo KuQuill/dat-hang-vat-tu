@@ -142,6 +142,11 @@ export function SupaBackend() {
     listWorkerPrivate: () => all('worker_private', '*'),
     nextWorkerCode: division => rpc('next_worker_code', { p_division: division || 'Civil' }),
     saveWorker: p => rpc('save_worker', { p }),
+    async deleteWorker(id) {
+      const r = await rpc('delete_worker', { p_id: id });
+      if (r && r.paths && r.paths.length) await sb.storage.from('worker-files').remove(r.paths).catch(() => {});  // ảnh mồ côi không chặn việc xoá
+      return r;
+    },
     tagRateProposal: ids => rpc('tag_rate_proposal', { p_ids: ids }),
     reviewWorkerRates: (ids, ok, note) => rpc('review_worker_rates', { p_ids: ids, p_ok: ok, p_note: note || null }),
     submitWorkerBank: (id, p) => rpc('submit_worker_bank', { p_worker: id, p }),

@@ -260,7 +260,8 @@ async function workerDialog(w) {
         } catch (e) { toast(e.message, 'err'); }
       });
     },
-    actions: [{ label: 'Huỷ', value: null }, { label: w ? 'Lưu' : 'Thêm công nhân', value: 'ok', primary: true,
+    actions: [...(w && mgr ? [{ label: '🗑 Xoá công nhân', value: 'delete', danger: true }] : []),
+      { label: 'Huỷ', value: null }, { label: w ? 'Lưu' : 'Thêm công nhân', value: 'ok', primary: true,
       validate: v => !v.full_name.trim() ? 'Nhập họ tên' : !/^[A-Z0-9-]{2,12}$/.test(v.code) ? 'Mã số gồm 2–12 chữ in hoa / số / gạch ngang'
         : v.daily_rate !== '' && !(Number(v.daily_rate) > 0) ? 'Mức lương phải là số lớn hơn 0' : null }],
     read: ov => ({ id: w ? w.id : null, code: $('#wk-code', ov).value.replace(/\s/g, '').toUpperCase(), full_name: $('#wk-name', ov).value,
@@ -268,6 +269,7 @@ async function workerDialog(w) {
       projects: $$('input[data-wkp]:checked', ov).map(x => x.value), daily_rate: $('#wk-rate', ov).value.replace(/[,\s]/g, ''),
       currency: $('#wk-cur', ov).value, payment_method: $('#wk-pay', ov).value, rate_note: $('#wk-rnote', ov).value, note: $('#wk-note', ov).value, face_path: facePath || null }),
   });
+  if (action === 'delete') return deleteWorker(w);
   if (action !== 'ok') return;
   if (data.payment_method !== 'Bank') qr = null;
   const changedRate = data.daily_rate !== '' && (!w || Number(data.daily_rate) !== Number(w.daily_rate) || data.currency !== w.currency);
@@ -277,6 +279,17 @@ async function workerDialog(w) {
     if (idPath || qr) await ctx.B.submitWorkerBank(id, { id_photo_path: idPath || null, qr_path: qr ? qr.path : null,
       qr_payload: qr ? qr.payload : null, warnings: qr ? qr.warnings : null });
   }, (w ? `Đã lưu ${data.code}` : `Đã thêm công nhân ${data.code}`) + (waits.length ? ` — ${waits.join(', ')} đang chờ quản lý duyệt` : ''));
+}
+
+// Xoá hẳn công nhân (nhập nhầm / trùng / thử nghiệm). Nghỉ việc thì đổi Trạng thái → Đã nghỉ.
+async function deleteWorker(w) {
+  const ok = await confirmBox(`Xoá công nhân ${w.code}?`,
+    `<p>Xoá hẳn <b>${esc(w.code)} — ${esc(w.full_name)}</b> khỏi danh sách: thông tin, mức lương, tài khoản nhận tiền và cả 3 ảnh (chân dung, căn cước, QR).</p>
+     <p class="late-text"><b>Không khôi phục được.</b></p>
+     <p class="small muted">Công nhân <b>nghỉ việc</b> thì không xoá — bấm Sửa và đổi Trạng thái thành <b>Đã nghỉ (Resigned)</b> để giữ lịch sử lương.
+     Phiếu duyệt lương đã in trước đây không thể in lại cho người này.</p>`, '🗑 Xoá hẳn', true);
+  if (!ok) return;
+  await act(() => ctx.B.deleteWorker(w.id), `Đã xoá công nhân ${w.code}`);
 }
 
 /* ---------- Tài khoản nhận tiền / QR / CCCD ---------- */
