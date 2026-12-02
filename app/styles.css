@@ -285,3 +285,7 @@ th.sortable:hover{color:var(--primary)}
 .wk-ph.wait{background:var(--warn-bg);border-color:transparent}
 .wk-ph.no{opacity:.35;filter:grayscale(1)}
 @media (max-width:640px){.wk-slots{grid-template-columns:1fr}}
+
+.wk-ph-a{text-decoration:none}
+.wk-viewer{text-align:center;min-height:120px}
+.wk-viewer img{max-width:100%;max-height:70vh}

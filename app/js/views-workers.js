@@ -162,17 +162,28 @@ function missingPhotos(w) {
 }
 function photoIcons(w) {
   const ic = (ok, label, title) => `<span class="wk-ph ${ok === true ? 'ok' : ok === 'wait' ? 'wait' : 'no'}" title="${esc(title)}">${label}</span>`;
-  return ic(hasFace(w), '👤', hasFace(w) ? 'Có ảnh chân dung' : 'Thiếu ảnh chân dung')
+  const face = ic(hasFace(w), '👤', hasFace(w) ? 'Xem ảnh chân dung' : 'Thiếu ảnh chân dung');
+  const faceA = w.face_path ? `<a href="#" class="wk-ph-a" data-photo="${esc(w.face_path)}" data-title="${esc(`Chân dung — ${w.code} ${w.full_name}`)}">${face}</a>`
+    : w.face_link ? `<a class="wk-ph-a" href="${esc(driveHref(w.face_link))}" target="_blank" rel="noopener">${face}</a>` : face;
+  return faceA
     + ic(w.has_id_photo, '🪪', w.has_id_photo ? 'Có ảnh căn cước' : 'Thiếu ảnh căn cước')
     + (needsQr(w) ? ic(w.has_qr ? true : w.qr_pending ? 'wait' : false, 'QR', w.has_qr ? 'Có QR nhận tiền' : w.qr_pending ? 'QR đang chờ quản lý duyệt' : 'Nhận qua ngân hàng nhưng thiếu QR') : '');
 }
 // Link Drive cũ: có URL thì mở thẳng; chỉ có tên file (vd C201_2026-11-14.jpg) thì mở tìm kiếm trong Drive
 const driveHref = v => !v ? '' : /^https?:\/\//.test(v) ? v : 'https://drive.google.com/drive/search?q=' + encodeURIComponent(v);
-const photoLink = (path, link, label) => path ? `<a href="#" data-photo="${esc(path)}">${label}</a>` : link ? `<a href="${esc(driveHref(link))}" target="_blank" rel="noopener">${label} (Drive) ↗</a>` : '<span class="muted">chưa có</span>';
-document.addEventListener('click', async e => {
+const photoLink = (path, link, label, title = '') => path ? `<a href="#" data-photo="${esc(path)}" data-title="${esc(title)}">${label}</a>` : link ? `<a href="${esc(driveHref(link))}" target="_blank" rel="noopener">${label} (Drive) ↗</a>` : '<span class="muted">chưa có</span>';
+document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[data-photo]'); if (!a) return;
-  e.preventDefault(); const url = await signedUrl(a.dataset.photo);
-  if (url) window.open(url, '_blank', 'noopener'); else toast('Bạn không có quyền xem ảnh này hoặc ảnh không còn', 'err');
+  e.preventDefault();
+  const path = a.dataset.photo;
+  modal({ title: a.dataset.title || 'Ảnh công nhân', wide: true, body: '<div class="wk-viewer muted">Đang tải ảnh…</div>',
+    actions: [{ label: 'Đóng', value: null }],
+    onOpen: async ov => {
+      const url = await signedUrl(path); const box = ov.querySelector('.wk-viewer');
+      box.classList.remove('muted');
+      box.innerHTML = url ? `<img class="viewer" src="${esc(url)}" alt=""><p class="small" style="text-align:center"><a href="${esc(url)}" target="_blank" rel="noopener">Mở ảnh gốc</a></p>`
+        : '<p class="late-text">Bạn không có quyền xem ảnh này hoặc ảnh không còn.</p>';
+    } });
 });
 
 /* ---------- Thêm / sửa công nhân ---------- */
@@ -187,8 +198,8 @@ async function workerDialog(w) {
       <div class="wk-slot-new small" id="wk-${key}-st"></div>
       <button type="button" class="btn sm" id="wk-${key}">📷 Chụp / chọn ảnh</button>
       ${note ? `<div class="small muted">${note}</div>` : ''}</div>`;
-  const cur = (path, link, flag, privOnly) => (path || link)
-    ? photoLink(path, link, 'Xem ảnh hiện tại')
+  const cur = (path, link, flag, privOnly, title = '') => (path || link)
+    ? photoLink(path, link, 'Xem ảnh hiện tại', title)
     : privOnly && flag ? '✅ Đã có (chỉ quản lý xem được)' : '<span class="late-text">Chưa có</span>';
   const opts = (list, sel, first) => (first ? `<option value="">${first}</option>` : '') + list.map(x => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const projList = projectCodes();
@@ -211,8 +222,8 @@ async function workerDialog(w) {
         <label>Ghi chú cho người duyệt<input id="wk-rnote" placeholder="vd thợ hàn có chứng chỉ, tăng lương sau 3 tháng…"></label>
       </fieldset>
       <div class="f full"><span>Ảnh công nhân</span><div class="wk-slots">
-        ${slot('face', 'Chân dung', '👤', w ? cur(w.face_path, w.face_link) : '<span class="late-text">Chưa có</span>', 'Rõ mặt, nhìn thẳng')}
-        ${slot('id', 'Căn cước / ID', '🪪', w ? cur(priv.id_photo_path, priv.id_photo_link, w.has_id_photo, true) : '<span class="late-text">Chưa có</span>', 'Chỉ quản lý / quản trị xem được')}
+        ${slot('face', 'Chân dung', '👤', w ? cur(w.face_path, w.face_link, false, false, `Chân dung — ${w.code} ${w.full_name}`) : '<span class="late-text">Chưa có</span>', 'Rõ mặt, nhìn thẳng')}
+        ${slot('id', 'Căn cước / ID', '🪪', w ? cur(priv.id_photo_path, priv.id_photo_link, w.has_id_photo, true, `Căn cước — ${w.code} ${w.full_name}`) : '<span class="late-text">Chưa có</span>', 'Chỉ quản lý / quản trị xem được')}
         ${slot('qr', 'QR nhận tiền', '🔳', w ? (w.qr_pending ? `⏳ QR mới đang chờ quản lý duyệt${mgr ? ' (nút 💳 tài khoản chờ duyệt)' : ''}` + (w.has_qr ? '<br>' + cur(priv.qr_path, priv.qr_link, true, true) : '') : w.has_qr ? cur(priv.qr_path, priv.qr_link, true, true) : needsQr(w) ? '<span class="late-text">Chưa có (nhận qua ngân hàng)</span>' : '<span class="muted">Không bắt buộc</span>') : '<span class="muted">Không bắt buộc</span>', 'Nếu nhận lương qua ngân hàng' + (mgr ? '' : ' · gửi quản lý duyệt'))}
       </div></div>
       <label class="f full">Ghi chú<input id="wk-note" value="${esc(w ? w.note || '' : '')}"></label>
@@ -366,20 +377,28 @@ async function printDialog() {
   const pend = pendingRates();
   const refs = [...W.list.reduce((m, w) => { if (w.approval_ref) { const x = m.get(w.approval_ref) || { ref: w.approval_ref, date: w.approval_date, n: 0 }; x.n++; m.set(w.approval_ref, x); } return m; }, new Map()).values()]
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.ref.localeCompare(a.ref, 'en', { numeric: true }));
-  if (!pend.length && !refs.length) return toast('Chưa có đề xuất nào chờ duyệt hay phiếu nào đã duyệt trên web', 'err');
+  const days = [...W.list.filter(w => w.daily_rate != null && w.approval_date).reduce((m, w) => { const x = m.get(w.approval_date) || { date: w.approval_date, n: 0, refs: new Set() }; x.n++; if (w.approval_ref) x.refs.add(w.approval_ref); m.set(w.approval_date, x); return m; }, new Map()).values()]
+    .sort((a, b) => b.date.localeCompare(a.date));
+  if (!pend.length && !refs.length && !days.length) return toast('Chưa có mức lương nào để in phiếu', 'err');
   const { action, data } = await modal({
     title: 'In phiếu phê duyệt mức lương',
     body: `<div class="form">
       ${pend.length ? `<label class="f full chk"><input type="radio" name="pr-kind" value="pending" checked> <span><b>Đề xuất đang chờ duyệt (${pend.length} người)</b> — in để trình Giám đốc ký trước khi duyệt trên web</span></label>` : ''}
       ${refs.length ? `<label class="f full chk"><input type="radio" name="pr-kind" value="ref" ${pend.length ? '' : 'checked'}> <span><b>In lại phiếu đã duyệt</b></span></label>
       <label class="f full"><select id="pr-ref">${refs.map(r => `<option value="${esc(r.ref)}">${esc(r.ref)} · ${esc(fmtD(r.date))} · ${r.n} người</option>`).join('')}</select></label>` : ''}
+      ${days.length ? `<label class="f full chk"><input type="radio" name="pr-kind" value="day" ${pend.length || refs.length ? '' : 'checked'}> <span><b>Theo ngày duyệt</b> — gồm cả mức lương quản lý nhập thẳng</span></label>
+      <label class="f full"><select id="pr-day">${days.slice(0, 60).map(d => `<option value="${esc(d.date)}">${esc(fmtD(d.date))} · ${d.n} người${d.refs.size ? ' · ' + esc([...d.refs].join(', ')) : ''}</option>`).join('')}</select></label>` : ''}
       </div><p class="small muted">Phiếu tạo trên Google Sheet trước đây (đến số WR.37) không có trên web.</p>`,
     actions: [{ label: 'Huỷ', value: null }, { label: '🖨 In', value: 'ok', primary: true }],
-    read: ov => ({ kind: (ov.querySelector('input[name=pr-kind]:checked') || {}).value, ref: ($('#pr-ref', ov) || {}).value }),
+    read: ov => ({ kind: (ov.querySelector('input[name=pr-kind]:checked') || {}).value, ref: ($('#pr-ref', ov) || {}).value, day: ($('#pr-day', ov) || {}).value }),
   });
   if (action !== 'ok') return;
   if (data.kind === 'pending') printApproval('', pend.map(w => ({ ...w, daily_rate: w.proposed_rate, currency: w.proposed_currency })), '', true);
-  else { const rows = W.list.filter(w => w.approval_ref === data.ref); printApproval(data.ref, rows, rows[0] && rows[0].review_note, false, rows[0] && rows[0].approval_date); }
+  else if (data.kind === 'day') {
+    const rows = W.list.filter(w => w.daily_rate != null && w.approval_date === data.day).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
+    const refsOf = [...new Set(rows.map(w => w.approval_ref).filter(Boolean))];
+    printApproval(refsOf.length === 1 && rows.every(w => w.approval_ref === refsOf[0]) ? refsOf[0] : '', rows, '', false, data.day);
+  } else { const rows = W.list.filter(w => w.approval_ref === data.ref); printApproval(data.ref, rows, rows[0] && rows[0].review_note, false, rows[0] && rows[0].approval_date); }
 }
 
 function printApproval(ref, rows, note, pending = false, date = null) {
@@ -391,7 +410,7 @@ function printApproval(ref, rows, note, pending = false, date = null) {
     @page{size:A4;margin:12mm}</style></head><body>
     <div class="c"><b>MEKOCONS E&amp;C CO., LTD</b></div>
     <h1>PHIẾU PHÊ DUYỆT MỨC LƯƠNG CÔNG NHÂN / WORKER DAILY RATE APPROVAL</h1>
-    <div class="c">${pending ? '<b>ĐỀ XUẤT TRÌNH DUYỆT / FOR APPROVAL</b> · ' : `Số / Ref: <b>${esc(ref)}</b> · `}Ngày lập / Date: ${esc(fmtD(date || todayISO()))} · Số công nhân / Workers: ${rows.length}</div>
+    <div class="c">${pending ? '<b>ĐỀ XUẤT TRÌNH DUYỆT / FOR APPROVAL</b> · ' : ref ? `Số / Ref: <b>${esc(ref)}</b> · ` : ''}${pending ? 'Ngày lập / Date' : 'Ngày duyệt / Approved'}: ${esc(fmtD(date || todayISO()))} · Số công nhân / Workers: ${rows.length}</div>
     <table><thead><tr><th>No.</th><th>Mã số<br>Code</th><th>Họ tên<br>Full name</th><th>Mảng<br>Division</th><th>Chức vụ<br>Position</th><th>Tổ trưởng<br>Team leader</th>${pending ? '<th>Hiện tại<br>Current</th>' : ''}<th>${pending ? 'Đề xuất<br>Proposed' : 'Mức lương / ngày<br>Daily rate'}</th><th>Dự án<br>Projects</th><th>Ghi chú PM<br>PM remark</th></tr></thead>
     <tbody>${rows.map((w, i) => `<tr><td class="c">${i + 1}</td><td>${esc(w.code)}</td><td>${esc(w.full_name)}</td><td>${esc(w.division || '')}</td><td>${esc(w.position || '')}</td>
       <td>${esc(w.team_leader || '')}</td>${pending ? `<td class="r">${esc(fmtRate(W.list.find(x => x.id === w.id)?.daily_rate, W.list.find(x => x.id === w.id)?.currency)) || '—'}</td>` : ''}<td class="r">${esc(fmtRate(w.daily_rate, w.currency))}</td><td>${esc((w.projects || []).join(', '))}</td><td>${esc(w.proposal_note || '')}</td></tr>`).join('')}</tbody></table>
