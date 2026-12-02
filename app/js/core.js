@@ -254,6 +254,15 @@ export function modal({ title, body, actions, read, onOpen, wide }) {
       <footer>${actions.map((a, i) => `<button class="btn ${a.primary ? 'primary' : ''} ${a.danger ? 'danger' : ''}" data-i="${i}">${esc(a.label)}</button>`).join('')}</footer></div>`;
     document.body.appendChild(ov);
     const close = (v, data) => { ov.remove(); resolve({ action: v, data }); };
+    // Đang nhập dở → bấm ra ngoài / Esc phải hỏi lại; kéo chuột từ trong ra ngoài (bôi chữ) không tính là bấm ra ngoài
+    let dirty = false, downOut = false;
+    const markDirty = e => { if (e.target.matches('input,textarea,select')) dirty = true; };
+    ov.addEventListener('input', markDirty); ov.addEventListener('change', markDirty);
+    ov.addEventListener('mousedown', e => { downOut = e.target === ov; });
+    const dismiss = () => {
+      if (dirty && !confirm('Bỏ các thông tin đang nhập dở?\n\nBấm "Huỷ" (Cancel) để quay lại tiếp tục nhập.')) return;
+      close(null, null);
+    };
     ov.addEventListener('click', async e => {
       const b = e.target.closest('button[data-i]');
       if (b) {
@@ -261,9 +270,9 @@ export function modal({ title, body, actions, read, onOpen, wide }) {
         const data = read ? read(ov) : null;
         if (a.validate) { const msg = await a.validate(data, ov); if (msg) { toast(msg, 'err'); return; } }
         close(a.value, data);
-      } else if (e.target === ov) close(null, null);
+      } else if (e.target === ov && downOut) dismiss();
     });
-    ov.addEventListener('keydown', e => { if (e.key === 'Escape') close(null, null); });
+    ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); dismiss(); } });
     if (onOpen) onOpen(ov);
     const f = ov.querySelector('input:not([type=radio]):not([type=checkbox]):not([readonly]),textarea,select') || ov.querySelector('button.primary'); if (f) f.focus();
   });

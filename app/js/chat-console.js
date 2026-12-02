@@ -365,8 +365,16 @@ function modal(title, bodyHtml, submitLabel, onSubmit) {
   document.body.appendChild(bg);
   const form = bg.querySelector('form');
   const close = () => bg.remove();
-  bg.addEventListener('click', e => { if (e.target === bg || e.target.dataset.m === 'cancel') close(); });
-  bg.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  let dirty = false, downOut = false;
+  const markDirty = e => { if (e.target.matches('input,textarea,select')) dirty = true; };
+  bg.addEventListener('input', markDirty); bg.addEventListener('change', markDirty);
+  bg.addEventListener('mousedown', e => { downOut = e.target === bg; });
+  const dismiss = () => { if (!dirty || confirm('Bỏ các thông tin đang nhập dở?')) close(); };
+  bg.addEventListener('click', e => {
+    if (e.target.dataset.m === 'cancel') close();
+    else if (e.target === bg && downOut) dismiss();
+  });
+  bg.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); dismiss(); } });
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const ok = form.querySelector('#m-ok');
