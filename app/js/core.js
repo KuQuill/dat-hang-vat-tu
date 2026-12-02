@@ -75,7 +75,7 @@ export const RESOLUTION = { chap_nhan: 'Chấp nhận', giao_bu: 'Giao bù phầ
 export const PP_ST = { da_gui: ['Đã gửi Thu mua', 'b-amber'], thu_mua_nhan: ['Thu mua đã nhận', 'b-blue'], dang_mua: ['Đang mua', 'b-violet'], da_mua: ['Đã mua', 'b-green'], huy: ['Đã huỷ', 'b-gray'] };
 export const KIND = { so_luong: 'Theo số lượng', tung_cai: 'Từng chiếc (tài sản)' };
 export const badge = (map, k, extra = '') => { const [l, c] = map[k] || [k, 'b-gray']; return `<span class="badge ${c}">${esc(l)}${extra}</span>`; };
-export const MAX_IMG_PER_PR = 10;
+export const MAX_IMG_PER_PR = 40;  // lúc đặt hàng; tổng mỗi PR (cả ảnh nhận hàng) tối đa 120
 
 /* ---------- Trạng thái ---------- */
 export const S = {

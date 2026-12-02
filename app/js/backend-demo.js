@@ -623,7 +623,7 @@ export function DemoBackend() {
     addAttachments: (prNo, files) => tx(() => {
       const u = me() || fail('Bạn chưa đăng nhập'); const pr = findPR(prNo);
       if (pr.requested_by !== u.id && u.site_id !== pr.site_id && !['manager', 'procurement', 'admin'].includes(u.role)) fail('Bạn không có quyền thực hiện thao tác này');
-      if (db.atts.filter(a => a.pr_id === pr.id).length + files.length > 40) fail('Tối đa 40 ảnh cho một PR');
+      if (db.atts.filter(a => a.pr_id === pr.id).length + files.length > 120) fail('Tối đa 120 ảnh cho một PR');
       for (const f of files) {
         let item = null, del = null;
         if (f.delivery_id) { del = db.deliveries.find(d => d.id === f.delivery_id); item = del ? db.items.find(i => i.id === del.item_id) : null; }
