@@ -397,4 +397,10 @@ export default {
   '{} vật tư · {} đợt · {} PR': '{} materials · {} batches · {} PRs',
   'có PR quá ngày cần': 'has PRs past the need date',
   'Phần kho tổng không đủ khi duyệt PR, gom theo dự án. Tích chọn (cả dự án, một vật tư hoặc từng đợt) rồi bấm': 'Quantities the central warehouse could not cover at PR approval, grouped by project. Tick (a whole project, one material or single batches) then click',
+  '⬇ Excel phân việc': '⬇ Work assignment Excel',
+  'Danh sách việc còn mở của phòng vật tư theo bộ lọc đang xem, có cột Người phụ trách / Hạn xử lý để chia việc': 'Open procurement tasks for the current filters, with Owner / Due columns to split the work',
+  'Ghi chú / link sản phẩm': 'Note / product link',
+  'Dán link sản phẩm (https://…) để phòng vật tư mở được, link cũng bấm được trong file PDF': 'Paste a product link (https://…) so procurement can open it; the link is also clickable in the PDF',
+  'Không có việc nào còn mở theo bộ lọc đang xem': 'No open tasks for the current filters',
+  'Đã xuất {} việc cần làm': 'Exported {} tasks',
 };

@@ -1,7 +1,7 @@
 // Sheet 3 — Theo dõi đơn hàng & nhận hàng
 import { isMgr, allocText, allocCode, S, ctx, ACT, VIEWS, INPUTS, hooks, $, $$, esc, norm, todayISO, addDays, vnDate, fmtD, fmtDT, fmtN, numInput, parseNum, round6, debounce,
          toast, modal, runAction, PR_ST, IT_ST, COND, ISSUES, RESOLUTION, PP_ST, OPEN_ST, ACTIVE_PR, badge, siteById, siteOptions, profName,
-         isStaff, D, kindOf, khoFree, stockFree, assetBusy, loadVisibleImages, imgTag, pickFiles, filesToImages, uploadImages, exportRows } from './core.js';
+         isStaff, D, kindOf, khoFree, stockFree, assetBusy, loadVisibleImages, imgTag, pickFiles, filesToImages, uploadImages, exportRows, exportBook, linkify } from './core.js';
 
 const CLOSED = ['da_ve', 'co_van_de', 'huy'];
 const canConfirm = pr => !!S.profile && (pr.requested_by === S.user.id || isStaff() || isMgr() || (S.profile.site_id && S.profile.site_id === pr.site_id));
@@ -74,6 +74,77 @@ function applyFilters(list) {
   });
 }
 
+/* ---------- Excel phân việc (phòng vật tư) ---------- */
+const WORK = { van_de: 'Xử lý vấn đề nhận hàng', chia_dot: 'Chia đợt / chọn nguồn', xuat_kho: 'Xuất kho, chuyển Đang giao', de_xuat: 'Lập đề xuất mua',
+  thu_mua: 'Theo dõi thu mua', giao_hang: 'Giao hàng về công trường (chuyển Đang giao)', cho_nhan: 'Nhắc công trường nhận hàng' };
+const WORK_ORDER = Object.keys(WORK);
+function workOf(p, i, b) {
+  const dd = D();
+  if (!b) return { k: 'chia_dot' };
+  if (b.status === 'co_van_de') return { k: 'van_de' };
+  if (b.status === 'dang_giao') return { k: 'cho_nhan' };
+  if (b.source === 'kho') return { k: 'xuat_kho' };
+  const lid = dd.link.get(b.id); const ln = lid && dd.line.get(lid); const pp = ln && dd.prop.get(ln.proposal_id);
+  if (!pp) return { k: 'de_xuat' };
+  if (pp.status === 'da_mua' || b.status === 'da_dat') return { k: 'giao_hang', pp };
+  return { k: 'thu_mua', pp };
+}
+async function exportWork() {
+  const t = todayISO(), in3 = addDays(t, 3), in7 = addDays(t, 7);
+  const rows = [];
+  for (const p of sortPRs(applyFilters(enrich()))) {
+    if (!['da_duyet', 'da_dat', 'dang_giao', 'co_van_de'].includes(p.status)) continue;
+    for (const i of p.its) {
+      if (i.status === 'huy') continue;
+      const bs = i.batches.length ? i.batches.filter(b => OPEN_ST.includes(b.status) || b.status === 'co_van_de') : (OPEN_ST.includes(i.status) || !i.status ? [null] : []);
+      for (const b of bs) {
+        const w = workOf(p, i, b); const eta = b ? b.eta : i.eta;
+        const late = i.late || (p.need_date && p.need_date < t);
+        const pri = w.k === 'van_de' || late || (p.need_date && p.need_date <= in3) ? 'Cao' : (p.need_date && p.need_date <= in7 ? 'Trung bình' : 'Thường');
+        const extra = w.k === 'thu_mua' || w.k === 'giao_hang' ? ` (${w.pp.pp_no})` : '';
+        const missEta = b && b.source === 'mua' && !eta && ['thu_mua', 'giao_hang'].includes(w.k) ? ' · thiếu ngày về' : '';
+        rows.push({ k: w.k, pri, p, i, b, cells: [
+          WORK[w.k] + extra + missEta, pri, p.pr_no, p.site_code, p.category || '', p.requester, fmtD(p.need_date),
+          i.line_no, i.code, i.name, i.spec, i.unit, b ? Number(b.qty) : Number(i.qty), b ? b.batch_no : '',
+          b ? (b.source === 'kho' ? 'Kho tổng' : 'Mua mới') : '', (b ? b.supplier : i.supplier) || '', (b ? b.po_no : i.po_no) || '', fmtD(eta),
+          (IT_ST[b ? b.status : i.status] || [''])[0], late ? 'Trễ' : '', '', '', '', i.note || '',
+          b && b.status === 'co_van_de' ? [(b.receipt_issues || []).map(x => ISSUES[x]).join(', '), b.receipt_note || ''].filter(Boolean).join(': ') : '' ] });
+      }
+    }
+  }
+  if (!rows.length) return toast('Không có việc nào còn mở theo bộ lọc đang xem', '');
+  const PRI = { 'Cao': 0, 'Trung bình': 1, 'Thường': 2 };
+  rows.sort((a, b) => PRI[a.pri] - PRI[b.pri] || WORK_ORDER.indexOf(a.k) - WORK_ORDER.indexOf(b.k) || String(a.p.need_date || '9').localeCompare(String(b.p.need_date || '9')) || a.p.pr_no.localeCompare(b.p.pr_no) || a.i.line_no - b.i.line_no);
+  const head = ['STT', 'Việc cần làm', 'Ưu tiên', 'Số PR', 'Dự án', 'Hạng mục', 'Người đặt', 'Ngày cần', 'Dòng', 'Mã VT', 'Vật tư', 'Quy cách', 'ĐVT', 'SL', 'Đợt',
+    'Nguồn', 'NCC', 'Số PO', 'Ngày về dự kiến', 'Trạng thái', 'Trễ hạn', 'Người phụ trách', 'Hạn xử lý', 'Ghi chú phân công', 'Ghi chú / link của người đặt', 'Vấn đề nhận hàng'];
+  const who = profName(S.user && S.user.id) || '';
+  const main = [[`DANH SÁCH VIỆC PHÒNG VẬT TƯ — xuất ${fmtDT(new Date().toISOString())}${who ? ' bởi ' + who : ''}`], ['Điền cột Người phụ trách, Hạn xử lý để chia việc; dùng nút lọc ở dòng tiêu đề để xem theo người / dự án / việc.'], head,
+    ...rows.map((r, k) => [k + 1, ...r.cells])];
+  // Tổng hợp theo dự án × loại việc
+  const sites = [...new Set(rows.map(r => r.p.site_code))].sort();
+  const bySite = [['Dự án', 'Tổng việc', 'Ưu tiên cao', 'Trễ hạn', ...WORK_ORDER.map(k => WORK[k]), 'Số PR']];
+  for (const sc of sites) {
+    const rs = rows.filter(r => r.p.site_code === sc);
+    bySite.push([sc, rs.length, rs.filter(r => r.pri === 'Cao').length, rs.filter(r => r.cells[19]).length, ...WORK_ORDER.map(k => rs.filter(r => r.k === k).length || ''), new Set(rs.map(r => r.p.pr_no)).size]);
+  }
+  bySite.push(['Tổng', rows.length, rows.filter(r => r.pri === 'Cao').length, rows.filter(r => r.cells[19]).length, ...WORK_ORDER.map(k => rows.filter(r => r.k === k).length || ''), new Set(rows.map(r => r.p.pr_no)).size]);
+  const byWork = [['Việc cần làm', 'Số việc', 'Ưu tiên cao', 'Số dự án', 'Ai làm (điền)']];
+  for (const k of WORK_ORDER) { const rs = rows.filter(r => r.k === k); if (rs.length) byWork.push([WORK[k], rs.length, rs.filter(r => r.pri === 'Cao').length, new Set(rs.map(r => r.p.site_code)).size, '']); }
+  const guide = [['HƯỚNG DẪN'], [''],
+    ['1. Sheet "Phan viec": mỗi dòng là một việc còn mở (một đợt giao, hoặc một dòng vật tư chưa chia đợt) của các PR đã duyệt, theo bộ lọc đang xem trên màn hình Theo dõi.'],
+    ['2. Ưu tiên: Cao = có vấn đề nhận hàng, đã trễ, hoặc cần hàng trong 3 ngày; Trung bình = trong 7 ngày; còn lại Thường. Danh sách xếp theo ưu tiên → loại việc → ngày cần.'],
+    ['3. Trưởng phòng điền "Người phụ trách" và "Hạn xử lý" rồi gửi file cho nhóm. Mỗi người lọc cột Người phụ trách để xem việc của mình.'],
+    ['4. Làm xong cập nhật trên web (Theo dõi / Đề xuất mua). File này là bản chụp tại lúc xuất — xuất lại để có số mới.'],
+    [''], ['Các loại việc:'], ...WORK_ORDER.map(k => ['• ' + WORK[k]])];
+  await exportBook([
+    { name: 'Phan viec', aoa: main, cols: [5, 34, 10, 22, 9, 9, 18, 11, 6, 11, 30, 22, 7, 8, 6, 10, 18, 12, 13, 14, 8, 18, 12, 24, 36, 30], merges: [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }], autofilter: `A3:Z${main.length}` },
+    { name: 'Theo du an', aoa: bySite, cols: [12, 10, 11, 9, ...WORK_ORDER.map(() => 16), 8] },
+    { name: 'Theo viec', aoa: byWork, cols: [44, 10, 11, 10, 20] },
+    { name: 'Huong dan', aoa: guide, cols: [120] },
+  ], `phan-viec-vat-tu-${t}`);
+  toast(`Đã xuất ${rows.length} việc cần làm`, 'ok');
+}
+
 /* ---------- Sắp xếp ---------- */
 const PR_SORTS = [['created', 'Ngày tạo'], ['need', 'Ngày cần'], ['eta', 'Ngày về dự kiến'], ['updated', 'Cập nhật gần nhất'], ['pr', 'Số PR'], ['site', 'Công trường'],
   ['req', 'Người đặt'], ['status', 'Trạng thái'], ['progress', 'Tiến độ nhận hàng']];
@@ -140,6 +211,7 @@ VIEWS.track = {
           <span class="spacer"></span>
           <button class="btn sm" data-act="clear-filters">Bỏ lọc</button>
           <button class="btn sm" data-act="export-track">⬇ Xuất Excel</button>
+          ${isStaff() ? '<button class="btn sm" data-act="export-work" title="Danh sách việc còn mở của phòng vật tư theo bộ lọc đang xem, có cột Người phụ trách / Hạn xử lý để chia việc">⬇ Excel phân việc</button>' : ''}
         </div>
       </div>
       <div id="outbox"></div>
@@ -274,7 +346,7 @@ function prDetailHTML(p) {
       : it.props.map(pp => `<button class="linkbtn small" data-act="goto-pp" data-id="${pp.id}">🛒 ${esc(pp.pp_no)}</button> ${badge(PP_ST, pp.status)}`).join(' ');
     const itemRow = `<tr class="item-row">
       <td>${it.line_no}</td>
-      <td><span class="mono">${esc(it.code)}</span> ${esc(it.name)}<div class="small muted">${esc(it.spec)}${it.note ? ' · ' + esc(it.note) : ''}</div>${it.alloc && it.alloc.length ? `<div class="small alloc-line">🏭 ${esc(allocText(it.alloc, it.qty))}</div>` : ''}</td>
+      <td><span class="mono">${esc(it.code)}</span> ${esc(it.name)}<div class="small muted">${esc(it.spec)}${it.note ? ' · ' + linkify(it.note) : ''}</div>${it.alloc && it.alloc.length ? `<div class="small alloc-line">🏭 ${esc(allocText(it.alloc, it.qty))}</div>` : ''}</td>
       <td class="nowrap"><b>${fmtN(it.qty)}</b> ${esc(it.unit)}${Number(it.qty_received) > 0 && it.status !== 'da_ve' ? `<div class="small muted">đã nhận ${fmtN(it.qty_received)}</div>` : ''}<div id="sum-${it.id}">${sumHTML(it)}</div></td>
       <td class="small">${buy || (it.batches.length ? '' : `<span class="muted">Kho tổng trống ${fmtN(khoFree(it.material_id))}</span>`)}</td>
       <td class="small">${esc(it.supplier || '')}</td><td class="mono small">${esc(it.po_no || '')}</td>
@@ -312,7 +384,7 @@ function prDetailHTML(p) {
   }).join('');
 
   return `<div class="toolbar mb">
-      <div><b class="mono">${esc(p.pr_no)}</b>${p.title && p.title !== p.pr_no ? ` — <b>${esc(p.title)}</b>` : ''}<div class="small muted">${p.delivery_place ? `📍 Nơi nhận: ${esc(p.delivery_place)}${p.receiver_name ? ` — ${esc(p.receiver_name)}${p.receiver_phone ? ' ' + esc(p.receiver_phone) : ''}` : ''} · ` : ''}${p.note ? `📝 ${esc(p.note)} · ` : ''}Nguồn: ${p.source === 'bot' ? 'Bot Telegram' : 'Web app'}
+      <div><b class="mono">${esc(p.pr_no)}</b>${p.title && p.title !== p.pr_no ? ` — <b>${esc(p.title)}</b>` : ''}<div class="small muted">${p.delivery_place ? `📍 Nơi nhận: ${esc(p.delivery_place)}${p.receiver_name ? ` — ${esc(p.receiver_name)}${p.receiver_phone ? ' ' + esc(p.receiver_phone) : ''}` : ''} · ` : ''}${p.note ? `📝 ${linkify(p.note)} · ` : ''}Nguồn: ${p.source === 'bot' ? 'Bot Telegram' : 'Web app'}
         ${p.approved_by ? (p.approved_via === 'bot'
           ? ` · <span class="badge b-blue" title="Người duyệt gõ Approve trong nhóm nội bộ, bot Meko AI duyệt trên web thay">🤖 Bot Meko AI ${p.status === 'tu_choi' ? 'từ chối' : 'duyệt'} thay ${esc(profName(p.approved_by))}</span> lúc ${esc(fmtDT(p.approved_at))}`
           : ` · ${p.status === 'tu_choi' ? 'Từ chối' : 'Duyệt'} bởi ${esc(profName(p.approved_by))} lúc ${esc(fmtDT(p.approved_at))}`) : ''}
@@ -536,6 +608,7 @@ Object.assign(ACT, {
     if (action === 'ok') runAction(() => ctx.B.updateItems(b.dataset.pr, null, data), `Đã cập nhật ${b.dataset.pr}`, () => { for (const [k, v] of S._items) if (v.pr.pr_no === b.dataset.pr) S.batchEdits.delete(k); });
   },
   'goto-pp': b => { S.tab = 'purchase'; S.pexpanded.add(b.dataset.id); hooks.render(); setTimeout(() => { const el = $(`[data-pp="${b.dataset.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }, 50); },
+  'export-work': () => exportWork(),
   'export-track': () => {
     const rows = [];
     for (const p of sortPRs(applyFilters(enrich()))) for (const i of p.its) {

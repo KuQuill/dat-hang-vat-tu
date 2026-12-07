@@ -83,8 +83,14 @@ Phòng vật tư chuyển đợt sang "Đang giao" ──► Công trường b�
 ### Đề xuất mua: gom theo dự án
 Danh sách *Vật tư cần mua mới* gom theo **dự án** → trong mỗi dự án gom theo vật tư → từng đợt. Tích cả dự án, một vật tư hoặc từng đợt rồi bấm *Lập đề xuất mua*; khi lập đề xuất, các đợt cùng vật tư vẫn gộp thành 1 dòng.
 
+### Excel phân việc (phòng vật tư)
+Màn hình Theo dõi → **⬇ Excel phân việc** (chỉ phòng vật tư / quản trị): mọi việc còn mở của các PR đã duyệt theo bộ lọc đang xem — mỗi đợt giao (hoặc dòng chưa chia đợt) một dòng, kèm **Việc cần làm** (xử lý vấn đề nhận hàng · chia đợt / chọn nguồn · xuất kho · lập đề xuất mua · theo dõi thu mua · giao hàng · nhắc nhận hàng), **Ưu tiên** (Cao: có vấn đề / trễ / cần trong 3 ngày; Trung bình: trong 7 ngày) và cột trống **Người phụ trách / Hạn xử lý / Ghi chú phân công** để chia việc. Kèm sheet tổng hợp theo dự án, theo loại việc và hướng dẫn.
+
+### Link sản phẩm trong ghi chú
+Dán link (`https://…` hoặc `www.…`) vào ghi chú dòng vật tư hoặc ghi chú PR → bấm được ở màn hình Theo dõi và trong file PDF.
+
 ### Xuất PDF để ký
-Ở màn hình Theo dõi (hoặc ngay sau khi gửi PR) bấm **⬇ Xuất PDF** → tải file `SỐ-PR.pdf`: phiếu đề nghị cấp vật tư A4 gồm thông tin PR, bảng vật tư và 2 ô ký (Người đặt hàng · Chỉ huy trưởng) để ký và gửi lên nhóm.
+Ở màn hình Theo dõi (hoặc ngay sau khi gửi PR) bấm **⬇ Xuất PDF** → tải file `SỐ-PR.pdf`: phiếu đề nghị cấp vật tư A4 gồm thông tin PR, bảng vật tư và 2 ô ký (Người đặt hàng · Chỉ huy trưởng) để ký và gửi lên nhóm. Ảnh người đặt gửi kèm PR được in ở trang sau (3 ảnh mỗi hàng, ghi rõ dòng vật tư); link trong ghi chú bấm được trong PDF.
 
 ### Dự án / công trường
 Màn hình **Dự án** (quản lý, quản trị): thêm / sửa **mã dự án**, tên dự án, địa chỉ, chỉ huy trưởng, ngừng dự án. Dự án / hạng mục chưa có PR (và không còn tồn kho, tài sản) thì xoá được bằng nút 🗑; đã có PR thì chỉ chuyển "Ngừng" / "Ẩn".

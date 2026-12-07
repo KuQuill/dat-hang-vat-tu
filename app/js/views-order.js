@@ -140,7 +140,7 @@ function rowHTML(r, i) {
     <td class="c-unit"><input data-f="unit" value="${esc(r.unit)}" ${locked ? 'readonly' : ''}></td>
     <td class="c-qty"><input data-f="qty" value="${esc(r.qty)}" inputmode="decimal" class="right"></td>
     ${isWS() ? `<td class="c-alloc" data-alloc="${r.key}">${allocCell(r)}</td>` : ''}
-    <td class="c-note"><input data-f="note" value="${esc(r.note)}"></td>
+    <td class="c-note"><input data-f="note" value="${esc(r.note)}" placeholder="Ghi chú / link sản phẩm" title="Dán link sản phẩm (https://…) để phòng vật tư mở được, link cũng bấm được trong file PDF"></td>
     <td class="c-st rowstat" data-st>${rowStatus(r)}</td>
     <td class="nowrap"><button class="btn sm ghost" data-act="add-img" data-key="${r.key}" title="Ảnh cho dòng này">📷${nImg ? `<span class="imgcount">${nImg}</span>` : ''}</button>
       <button class="btn sm ghost danger" data-act="del-row" data-key="${r.key}" title="Xoá dòng">✕</button></td>

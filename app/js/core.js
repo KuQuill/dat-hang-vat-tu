@@ -202,6 +202,25 @@ export const imgTag = (path, alt = '', cls = '') => path
   ? `<img class="${cls}" data-path="${esc(path)}" data-act="view-img" alt="${esc(alt)}" ${S.urlCache.get(path) ? `src="${esc(S.urlCache.get(path).url)}"` : ''}>`
   : `<div class="${cls} noimg">—</div>`;
 
+/* ---------- Link trong ghi chú (vd link sản phẩm) → thẻ <a> bấm được, mọi phần còn lại vẫn được esc ---------- */
+const URL_RE = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+export const hasLink = t => !!t && new RegExp(URL_RE.source, 'i').test(String(t));
+export function linkify(text, opts = {}) {
+  if (!text) return '';
+  const s = String(text), max = opts.max || 48, style = opts.style ? ` style="${opts.style}"` : '';
+  let out = '', last = 0;
+  for (const m of s.matchAll(URL_RE)) {
+    let url = m[0]; const tail = (url.match(/[.,;:!?)\]}]+$/) || [''])[0];
+    if (tail) url = url.slice(0, -tail.length);
+    const href = /^www\./i.test(url) ? 'https://' + url : url;
+    let disp = url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+    if (disp.length > max) disp = disp.slice(0, max - 1) + '…';
+    out += esc(s.slice(last, m.index)) + `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer"${style}>${esc(disp)}</a>` + esc(tail);
+    last = m.index + m[0].length;
+  }
+  return out + esc(s.slice(last));
+}
+
 /* ---------- So khớp vật tư (giống logic phía Supabase) ---------- */
 function trigrams(n) {
   const set = new Set();
@@ -328,6 +347,7 @@ export async function exportBook(sheets, name) {
       const ws = window.XLSX.utils.aoa_to_sheet(sh.aoa);
       if (sh.cols) ws['!cols'] = sh.cols.map(w => ({ wch: w }));
       if (sh.merges) ws['!merges'] = sh.merges;
+      if (sh.autofilter) ws['!autofilter'] = { ref: sh.autofilter };
       window.XLSX.utils.book_append_sheet(wb, ws, sh.name);
     }
     window.XLSX.writeFile(wb, name + '.xlsx');
