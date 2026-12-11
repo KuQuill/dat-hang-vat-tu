@@ -86,6 +86,12 @@ Phòng vật tư chuyển đợt sang "Đang giao" ──► Công trường b�
 - Trong đề xuất: thanh **Áp dụng cho tất cả dòng** (NCC / ngày về / PO → `update_proposal_all`) và nút **💾 Lưu tất cả dòng** (lưu mọi dòng đã sửa trong 1 lần bấm).
 - Ở chi tiết PR, đợt mua đã nằm trong đề xuất chỉ hiện NCC / PO / ngày về kèm link **✏ sửa ở DX-…** — mỗi thông tin chỉ nhập ở một chỗ. Đợt lấy từ kho tổng không còn ô NCC / PO.
 
+### Tích chọn nhiều vật tư, nhập ngày về 1 lượt (phòng vật tư)
+- Màn hình **Theo dõi**: mỗi dòng vật tư còn mở trong chi tiết PR có ô tích (ô ở tiêu đề = chọn cả phiếu). Chọn được ở nhiều PR cùng lúc; PR có dòng đã chọn hiện nhãn *☑ n dòng đã chọn*.
+- Nút **☑ Chọn vật tư chưa có ngày về**: tích sẵn mọi vật tư còn mở chưa có ngày về trong danh sách đang lọc (không cần mở từng PR).
+- Khi có dòng được chọn, thanh ở cuối màn hình cho nhập **Ngày về · NCC · Số PO · Trạng thái** rồi **Áp dụng** — cập nhật mọi đợt còn mở của các dòng đã chọn (`update_items` theo từng dòng).
+- **Đề xuất mua**: ô tích ở đầu mỗi dòng; thanh *Áp dụng* chỉ áp cho các dòng đã tích, không tích thì áp cho cả đề xuất.
+
 ### Đề xuất mua: gom theo dự án
 Danh sách *Vật tư cần mua mới* gom theo **dự án** → trong mỗi dự án gom theo vật tư → từng đợt. Tích cả dự án, một vật tư hoặc từng đợt rồi bấm *Lập đề xuất mua*; khi lập đề xuất, các đợt cùng vật tư vẫn gộp thành 1 dòng.
 

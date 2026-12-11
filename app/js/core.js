@@ -92,7 +92,7 @@ export const S = {
   pfilters: { status: '' },
   ufilter: '',
   expanded: new Set(), pexpanded: new Set(),
-  batchEdits: new Map(), buySel: new Set(),
+  batchEdits: new Map(), buySel: new Set(), itemSel: new Set(), lineSel: new Set(),
   urlCache: new Map(),
 };
 export const ctx = { B: null };

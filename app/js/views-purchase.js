@@ -92,6 +92,10 @@ function renderProposals() {
         ${open ? `<tr class="detail"><td colspan="8">${ppDetail(p, lines, staff, purch)}</td></tr>` : ''}`;
     }).join('')}</tbody></table></div>`;
 }
+function selLabel(ppId, lines) {
+  const n = lines.filter(l => S.lineSel.has(l.id)).length;
+  return n ? `Áp dụng cho ${n} dòng đã chọn:` : `Áp dụng cho tất cả ${lines.length} dòng:`;
+}
 function ppDetail(p, lines, staff, purch) {
   const dd = D(); const editable = purch && p.status !== 'huy';
   const stOpts = Object.entries(PP_ST).filter(([k]) => k !== 'huy' || staff).map(([k, [l]]) => `<option value="${k}" ${k === p.status ? 'selected' : ''}>${l}</option>`).join('');
@@ -101,17 +105,18 @@ function ppDetail(p, lines, staff, purch) {
       ${editable ? `<select data-ppst="${p.id}" class="w-auto">${stOpts}</select><input data-ppnote="${p.id}" placeholder="Ghi chú thu mua" class="w180"><button class="btn sm primary" data-act="pp-status" data-id="${p.id}">Cập nhật trạng thái</button>` : ''}
       <button class="btn sm" data-act="pp-export" data-id="${p.id}">⬇ Xuất Excel</button>
     </div>
-    ${editable ? `<div class="bulk-bar mb-s" data-ppbulk="${p.id}"><b class="small">Áp dụng cho tất cả ${lines.length} dòng:</b>
+    ${editable ? `<div class="bulk-bar mb-s" data-ppbulk="${p.id}"><b class="small" data-lsellbl="${p.id}">${selLabel(p.id, lines)}</b>
         <input data-pa="supplier" placeholder="Nhà cung cấp" class="w140"><input type="date" data-pa="eta" title="Ngày về dự kiến" aria-label="Ngày về dự kiến"><input data-pa="po_no" placeholder="Số PO" class="w100">
         <button class="btn sm primary" data-act="pp-all" data-id="${p.id}">Áp dụng</button>
+        <span class="small muted">Tích ô đầu dòng để chỉ áp cho các dòng đã chọn.</span>
         <span class="spacer"></span><button class="btn sm" data-act="pp-save-all" data-id="${p.id}" title="Lưu mọi dòng đã sửa trong bảng dưới">💾 Lưu tất cả dòng</button></div>
       <p class="small muted mb-s">Chỉ nhập những ô cần đổi rồi bấm <b>Áp dụng</b>, hoặc sửa từng dòng rồi bấm <b>Lưu tất cả dòng</b>. NCC, ngày về, PO tự cập nhật vào các PR liên quan.</p>` : ''}
     <div class="table-wrap"><table class="items">
-      <thead><tr><th>#</th><th>Vật tư</th><th class="right">SL</th><th>Cho PR / công trường</th><th>Ngày cần</th><th>NCC</th><th class="right">Đơn giá</th><th>Ngày về dự kiến</th><th>Số PO</th><th>Ghi chú</th>${editable ? '<th></th>' : ''}</tr></thead>
+      <thead><tr><th class="nowrap">${editable ? `<input type="checkbox" data-lselall="${p.id}" ${lines.length && lines.every(l => S.lineSel.has(l.id)) ? 'checked' : ''} aria-label="Chọn mọi dòng"> ` : ''}#</th><th>Vật tư</th><th class="right">SL</th><th>Cho PR / công trường</th><th>Ngày cần</th><th>NCC</th><th class="right">Đơn giá</th><th>Ngày về dự kiến</th><th>Số PO</th><th>Ghi chú</th>${editable ? '<th></th>' : ''}</tr></thead>
       <tbody>${lines.map(l => { const m = dd.mat.get(l.material_id) || {};
         const prs = S.links.filter(x => x.line_id === l.id).map(x => { const d = S.deliveries.find(y => y.id === x.delivery_id); const it = d && dd.item.get(d.item_id); const pr = it && dd.pr.get(it.pr_id);
           return pr ? `<div class="nowrap"><button class="linkbtn mono" data-act="goto-pr" data-id="${pr.id}">${esc(pr.pr_no)}</button> · ${esc((siteById(pr.site_id) || {}).code || '')} · ${fmtN(d.qty)} <span class="small muted">${esc((PR_ST[pr.status] || [''])[0])}</span></div>` : ''; }).join('') || '<span class="small muted">Bổ sung kho tổng</span>';
-        return editable ? `<tr data-line="${l.id}"><td>${l.line_no}</td><td><span class="mono">${esc(m.code)}</span> ${esc(m.name)}<div class="small muted">${esc(m.spec || '')}</div></td>
+        return editable ? `<tr data-line="${l.id}"><td class="nowrap"><input type="checkbox" data-lsel="${l.id}" ${S.lineSel.has(l.id) ? 'checked' : ''} aria-label="Chọn dòng ${l.line_no}"> ${l.line_no}</td><td><span class="mono">${esc(m.code)}</span> ${esc(m.name)}<div class="small muted">${esc(m.spec || '')}</div></td>
           <td class="right nowrap">${fmtN(l.qty)} ${esc(l.unit)}</td><td class="small">${prs}</td><td class="nowrap">${esc(fmtD(l.need_date))}</td>
           <td><input data-lf="supplier" value="${esc(l.supplier || '')}" class="w120"></td><td><input data-lf="unit_price" value="${numInput(l.unit_price)}" inputmode="decimal" class="w100 right"></td>
           <td><input type="date" data-lf="eta" value="${esc(l.eta || '')}"></td><td><input data-lf="po_no" value="${esc(l.po_no || '')}" class="w90"></td>
@@ -139,6 +144,15 @@ INPUTS.push(e => {
   if (t.dataset.buygrp) { const [sid, mid] = t.dataset.buygrp.split('|'); for (const x of buyCandidates().filter(x => x.m.id === mid && (x.pr.site_id || '') === sid)) t.checked ? S.buySel.add(x.d.id) : S.buySel.delete(x.d.id); renderBuy(); return true; }
   if ('buysite' in t.dataset) { for (const x of buyCandidates().filter(x => (x.pr.site_id || '') === t.dataset.buysite)) t.checked ? S.buySel.add(x.d.id) : S.buySel.delete(x.d.id); renderBuy(); return true; }
   if ('buyall' in t.dataset) { for (const x of buyCandidates()) t.checked ? S.buySel.add(x.d.id) : S.buySel.delete(x.d.id); renderBuy(); return true; }
+  if (t.dataset.lsel || t.dataset.lselall) {
+    const ppId = t.dataset.lselall || (S.lines.find(l => l.id === t.dataset.lsel) || {}).proposal_id;
+    const lines = S.lines.filter(l => l.proposal_id === ppId);
+    if (t.dataset.lselall) { for (const l of lines) t.checked ? S.lineSel.add(l.id) : S.lineSel.delete(l.id); for (const c of document.querySelectorAll('[data-lsel]')) if (lines.some(l => l.id === c.dataset.lsel)) c.checked = t.checked; }
+    else t.checked ? S.lineSel.add(t.dataset.lsel) : S.lineSel.delete(t.dataset.lsel);
+    const lb = document.querySelector(`[data-lsellbl="${ppId}"]`); if (lb) lb.textContent = selLabel(ppId, lines);
+    const all = document.querySelector(`[data-lselall="${ppId}"]`); if (all) all.checked = lines.length && lines.every(l => S.lineSel.has(l.id));
+    return true;
+  }
   if (t.dataset.pfilter) { S.pfilters[t.dataset.pfilter] = t.value; renderProposals(); return true; }
   return false;
 });
@@ -195,7 +209,9 @@ Object.assign(ACT, {
     const p = S.proposals.find(x => x.id === b.dataset.id); const bar = $(`[data-ppbulk="${b.dataset.id}"]`);
     const f = {}; for (const i of bar.querySelectorAll('[data-pa]')) if (i.value.trim()) f[i.dataset.pa] = i.value.trim();
     if (!Object.keys(f).length) return toast('Nhập ít nhất một ô (NCC, ngày về hoặc PO)', 'err');
-    runAction(() => ctx.B.updateProposalAll(p.pp_no, f), `Đã áp dụng cho mọi dòng của ${p.pp_no} và các PR liên quan`);
+    const sel = S.lines.filter(l => l.proposal_id === p.id && S.lineSel.has(l.id));
+    if (sel.length) runAction(async () => { for (const l of sel) await ctx.B.updateProposalLine(l.id, f); }, `Đã áp dụng cho ${sel.length} dòng đã chọn của ${p.pp_no} và các PR liên quan`, () => { for (const l of sel) S.lineSel.delete(l.id); });
+    else runAction(() => ctx.B.updateProposalAll(p.pp_no, f), `Đã áp dụng cho mọi dòng của ${p.pp_no} và các PR liên quan`);
   },
   'pp-save-all': async b => {
     const p = S.proposals.find(x => x.id === b.dataset.id);

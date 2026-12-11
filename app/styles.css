@@ -292,3 +292,6 @@ th.sortable:hover{color:var(--primary)}
 .w140{width:140px}
 .bulk-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border:1px dashed var(--border);border-radius:8px;background:var(--bg-soft,rgba(0,0,0,.03))}
 .bulk-bar input{width:auto}
+.isel-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:60;display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:calc(100% - 24px);padding:10px 14px;border-radius:12px;background:var(--card,#fff);border:2px solid var(--primary,#44502a);box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.isel-bar input,.isel-bar select{width:auto}
+#isel-bar:not(:empty){display:block;height:76px}

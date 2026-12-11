@@ -211,11 +211,13 @@ VIEWS.track = {
           <span class="spacer"></span>
           <button class="btn sm" data-act="clear-filters">Bỏ lọc</button>
           <button class="btn sm" data-act="export-track">⬇ Xuất Excel</button>
+          ${isStaff() ? '<button class="btn sm" data-act="isel-noeta" title="Tích chọn mọi vật tư còn mở chưa có ngày về trong danh sách đang lọc, rồi nhập ngày về 1 lượt ở thanh dưới">☑ Chọn vật tư chưa có ngày về</button>' : ''}
           ${isStaff() ? '<button class="btn sm" data-act="export-work" title="Danh sách việc còn mở của phòng vật tư theo bộ lọc đang xem, có cột Người phụ trách / Hạn xử lý để chia việc">⬇ Excel phân việc</button>' : ''}
         </div>
       </div>
       <div id="outbox"></div>
-      <div id="track-table"></div>`;
+      <div id="track-table"></div>
+      <div id="isel-bar"></div>`;
   },
   after() { renderParts(); },
   refresh() { if ($('#kpis')) renderParts(); else hooks.render(); },
@@ -246,13 +248,49 @@ function renderParts() {
       <thead><tr><th></th>${sth('pr', 'Số PR / Tên PR')}${sth('created', 'Ngày tạo')}${sth('site', 'Công trường')}${sth('req', 'Người đặt')}${sth('need', 'Ngày cần')}${sth('progress', 'Tiến độ')}${sth('eta', 'Ngày về dự kiến')}${sth('status', 'Trạng thái')}</tr></thead>
       <tbody>${list.slice(0, MAX).map(prRowHTML).join('')}</tbody></table></div>`;
   loadVisibleImages();
+  renderISelBar();
+}
+
+/* ---------- Tích chọn nhiều vật tư → nhập ngày về / NCC / PO / trạng thái 1 lượt (phòng vật tư) ---------- */
+const SEL_PR = ['da_duyet', 'da_dat', 'dang_giao', 'co_van_de'];
+const iselOK = i => isStaff() && i && i.pr && SEL_PR.includes(i.pr.status) && i.status !== 'huy'
+  && (i.batches.length ? i.batches.some(b => OPEN_ST.includes(b.status)) : OPEN_ST.includes(i.status || 'cho_xu_ly'));
+function iselItems() {
+  const out = [];
+  for (const id of [...S.itemSel]) { const i = S._items && S._items.get(id); if (iselOK(i)) out.push(i); else S.itemSel.delete(id); }
+  return out;
+}
+function renderISelBar() {
+  const el = $('#isel-bar'); if (!el) return;
+  const its = isStaff() ? iselItems() : [];
+  if (!its.length) { el.innerHTML = ''; return; }
+  const prs = new Set(its.map(i => i.pr.id));
+  const keep = id => { const x = $('#is-' + id); return x ? x.value : ''; };
+  const v = { eta: keep('eta'), supplier: keep('sup'), po: keep('po'), status: keep('st') };
+  el.innerHTML = `<div class="isel-bar"><b>Đã chọn ${its.length} vật tư · ${prs.size} PR</b>
+      <label class="small">Ngày về <input type="date" id="is-eta" value="${esc(v.eta)}"></label>
+      <input id="is-sup" placeholder="Nhà cung cấp" value="${esc(v.supplier)}" class="w140">
+      <input id="is-po" placeholder="Số PO" value="${esc(v.po)}" class="w100">
+      <select id="is-st" aria-label="Trạng thái"><option value="">Trạng thái: giữ nguyên</option>${OPEN_ST.map(k => `<option value="${k}" ${v.status === k ? 'selected' : ''}>${IT_ST[k][0]}</option>`).join('')}</select>
+      <button class="btn sm primary" data-act="isel-apply">Áp dụng cho ${its.length} vật tư</button>
+      <button class="btn sm ghost" data-act="isel-clear">Bỏ chọn</button></div>`;
+}
+async function iselApply() {
+  const its = iselItems(); if (!its.length) return;
+  const f = { eta: $('#is-eta').value, supplier: $('#is-sup').value.trim(), po: $('#is-po').value.trim(), status: $('#is-st').value };
+  if (!f.eta && !f.supplier && !f.po && !f.status) return toast('Nhập ít nhất ngày về, NCC, PO hoặc trạng thái', 'err');
+  const n = its.length;
+  const ok = await runAction(async () => {
+    for (const i of its.slice().sort((a, b) => a.pr.pr_no.localeCompare(b.pr.pr_no) || a.line_no - b.line_no)) await ctx.B.updateItems(i.pr.pr_no, i.line_no, f);
+  }, `Đã cập nhật ${n} vật tư`, () => { for (const i of its) S.batchEdits.delete(i.id); S.itemSel.clear(); });
+  if (ok) renderISelBar();
 }
 const sth = (k, t) => `<th class="sortable" data-act="track-sort" data-k="${k}" title="Bấm để sắp xếp">${t}${S.filters.sort === k ? ((S.filters.dir || -1) < 0 ? ' ▼' : ' ▲') : ''}</th>`;
 function prRowHTML(p) {
   const open = S.expanded.has(p.id);
   const pct = p.total ? Math.round(p.done / p.total * 100) : 0;
   const eta = p.eta_min ? (p.eta_min === p.eta_max ? fmtD(p.eta_min) : `${fmtD(p.eta_min)} → ${fmtD(p.eta_max)}`) : (p.status === 'da_ve' ? '—' : '<span class="muted">chưa có</span>');
-  const flags = [p.allocCodes.length ? `<span class="badge b-violet" title="PR của xưởng, chia cho các dự án">🏭 Cho ${esc(p.allocCodes.join(', '))}</span>` : '', p.toReceive && canConfirm(p) ? `<span class="badge b-teal">${p.toReceive} đợt chờ nhận</span>` : '', p.buy && isStaff() ? `<span class="badge b-amber">🛒 ${p.buy} dòng cần mua</span>` : ''].join(' ');
+  const flags = [p.allocCodes.length ? `<span class="badge b-violet" title="PR của xưởng, chia cho các dự án">🏭 Cho ${esc(p.allocCodes.join(', '))}</span>` : '', p.toReceive && canConfirm(p) ? `<span class="badge b-teal">${p.toReceive} đợt chờ nhận</span>` : '', p.buy && isStaff() ? `<span class="badge b-amber">🛒 ${p.buy} dòng cần mua</span>` : '', isStaff() && p.its.some(i => S.itemSel.has(i.id)) ? `<span class="badge b-blue">☑ ${p.its.filter(i => S.itemSel.has(i.id)).length} dòng đã chọn</span>` : ''].join(' ');
   return `<tr class="pr-row ${open ? 'open' : ''} ${p.late ? 'late' : ''}" data-act="toggle" data-id="${p.id}">
       <td><span class="caret">▶</span></td>
       <td><div class="mono nowrap"><b>${esc(p.pr_no)}</b>${p.atts.length ? ` <span class="muted small" title="Có ảnh">📷${p.atts.length}</span>` : ''}</div>${p.title && p.title !== p.pr_no ? `<div class="pr-title" title="${esc(p.title)}">${esc(p.title)}</div>` : ''}${flags ? `<div>${flags}</div>` : ''}</td>
@@ -351,7 +389,7 @@ function prDetailHTML(p) {
       : it.buyOpen > 0 ? `<span class="badge b-amber">🛒 Cần mua ${fmtN(it.buyOpen)} — chưa đề xuất</span>`
       : it.props.map(pp => `<button class="linkbtn small" data-act="goto-pp" data-id="${pp.id}">🛒 ${esc(pp.pp_no)}</button> ${badge(PP_ST, pp.status)}`).join(' ');
     const itemRow = `<tr class="item-row">
-      <td>${it.line_no}</td>
+      <td class="nowrap">${iselOK(it) ? `<input type="checkbox" data-isel="${it.id}" ${S.itemSel.has(it.id) ? 'checked' : ''} aria-label="Chọn dòng ${it.line_no}" title="Tích để nhập ngày về / NCC / PO nhiều dòng một lượt"> ` : ''}${it.line_no}</td>
       <td><span class="mono">${esc(it.code)}</span> ${esc(it.name)}<div class="small muted">${esc(it.spec)}${it.note ? ' · ' + linkify(it.note) : ''}</div>${it.alloc && it.alloc.length ? `<div class="small alloc-line">🏭 ${esc(allocText(it.alloc, it.qty))}</div>` : ''}</td>
       <td class="nowrap"><b>${fmtN(it.qty)}</b> ${esc(it.unit)}${Number(it.qty_received) > 0 && it.status !== 'da_ve' ? `<div class="small muted">đã nhận ${fmtN(it.qty_received)}</div>` : ''}<div id="sum-${it.id}">${sumHTML(it)}</div></td>
       <td class="small">${buy || (it.batches.length ? '' : `<span class="muted">Kho tổng trống ${fmtN(khoFree(it.material_id))}</span>`)}</td>
@@ -415,7 +453,7 @@ function prDetailHTML(p) {
     ${editable ? '<p class="small muted mb-s">Phòng vật tư: chọn nguồn (kho tổng / mua mới) rồi bấm <b>Lưu</b>. Hàng <b>mua mới</b>: không cần nhập ngày về ở đây — gom sang <b>Đề xuất mua</b> và nhập NCC / ngày về / PO một lần ở đó, PR tự cập nhật. Chuyển <b>Đang giao</b> khi đã xuất hàng (nút <b>Cập nhật nhanh cả phiếu…</b> đổi cả phiếu một lần) — người đặt sẽ bấm <b>Nhận hàng</b>.</p>' : ''}
     ${conf && !editable ? '<p class="small muted mb-s">Khi hàng tới công trường, bấm <b>✔ Nhận hàng</b> ở từng đợt: nhập số lượng thực nhận, đánh dấu nếu thiếu / sai chủng loại / kém chất lượng và chụp ảnh.</p>' : ''}
     <div class="table-wrap"><table class="items">
-      <thead><tr><th>#</th><th>Vật tư / đợt giao</th><th>Số lượng</th><th>Nguồn hàng</th><th>NCC</th><th>Số PO</th><th>Ngày về dự kiến</th><th>Ngày nhận</th><th>Trạng thái</th>${editable ? '<th></th>' : '<th></th>'}</tr></thead>
+      <thead><tr><th class="nowrap">${editable && p.its.some(iselOK) ? `<input type="checkbox" data-iselpr="${p.id}" ${p.its.filter(iselOK).every(i => S.itemSel.has(i.id)) ? 'checked' : ''} aria-label="Chọn mọi dòng của phiếu" title="Chọn mọi dòng còn mở của phiếu"> ` : ''}#</th><th>Vật tư / đợt giao</th><th>Số lượng</th><th>Nguồn hàng</th><th>NCC</th><th>Số PO</th><th>Ngày về dự kiến</th><th>Ngày nhận</th><th>Trạng thái</th>${editable ? '<th></th>' : '<th></th>'}</tr></thead>
       <tbody>${rows}</tbody></table></div>`;
 }
 
@@ -450,6 +488,9 @@ INPUTS.push(e => {
     const sv = $('#save-' + CSS.escape(id)); if (sv) { sv.classList.add('primary'); sv.textContent = 'Lưu*'; }
     return true;
   }
+  if (t.dataset.isel) { t.checked ? S.itemSel.add(t.dataset.isel) : S.itemSel.delete(t.dataset.isel); renderParts(); return true; }
+  if (t.dataset.iselpr) { const p = enrich().find(x => x.id === t.dataset.iselpr); if (p) for (const i of p.its.filter(iselOK)) t.checked ? S.itemSel.add(i.id) : S.itemSel.delete(i.id); renderParts(); return true; }
+  if (t.closest && t.closest('#isel-bar')) return true;
   if (t.dataset.filter) { S.filters[t.dataset.filter] = t.type === 'checkbox' ? t.checked : t.value; onFilter(); return true; }
   return false;
 });
@@ -621,6 +662,18 @@ Object.assign(ACT, {
   },
   'goto-pp': b => { S.tab = 'purchase'; S.pexpanded.add(b.dataset.id); hooks.render(); setTimeout(() => { const el = $(`[data-pp="${b.dataset.id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }, 50); },
   'export-work': () => exportWork(),
+  'isel-apply': () => iselApply(),
+  'isel-clear': () => { S.itemSel.clear(); renderParts(); },
+  'isel-noeta': () => {
+    const list = applyFilters(enrich()); let n = 0;
+    for (const p of list) for (const i of p.its) {
+      if (!iselOK(i)) continue;
+      const open = i.batches.length ? i.batches.filter(b => OPEN_ST.includes(b.status)) : [i];
+      if (open.some(b => !b.eta)) { if (!S.itemSel.has(i.id)) n++; S.itemSel.add(i.id); }
+    }
+    renderParts();
+    toast(n ? `Đã chọn thêm ${n} vật tư chưa có ngày về — nhập ngày về ở thanh dưới màn hình` : 'Không còn vật tư nào chưa có ngày về trong danh sách đang lọc', n ? 'ok' : '');
+  },
   'export-track': () => {
     const rows = [];
     for (const p of sortPRs(applyFilters(enrich()))) for (const i of p.its) {
