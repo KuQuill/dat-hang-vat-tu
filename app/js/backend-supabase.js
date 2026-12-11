@@ -127,7 +127,8 @@ export function SupaBackend() {
     upsertGroup: g => rpc('upsert_group', { p_code: g.code, p_name: g.name, p_kind: g.kind, p_track_site: !!g.track_site, p_keywords: g.keywords || '', p_priority: g.priority ?? 100 }),
     upsertSubgroup: (group, name) => rpc('upsert_subgroup', { p_group: group, p_name: name }),
 
-    createProposal: (title, note, batches, manual) => rpc('create_proposal', { p_title: title, p_note: note || null, p_batches: batches, p_manual: manual || [] }),
+    createProposal: (title, note, batches, manual, defaults) => rpc('create_proposal', { p_title: title, p_note: note || null, p_batches: batches, p_manual: manual || [], p_defaults: defaults || {} }),
+    updateProposalAll: (pp, fields) => rpc('update_proposal_all', { p_pp: pp, p_fields: fields }),
     updateProposal: (pp, status, note) => rpc('update_proposal', { p_pp: pp, p_status: status, p_note: note || null }),
     updateProposalLine: (id, fields) => rpc('update_proposal_line', { p_line: id, p_fields: fields }),
 

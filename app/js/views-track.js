@@ -286,6 +286,12 @@ function sumHTML(it) {
   return bs.length > 1 || !okk ? `<div class="small ${okk ? 'muted' : 'late-text'}">Tổng các đợt: ${fmtN(sum)}/${fmtN(it.qty)}${okk ? '' : ' ⚠'}</div>` : '';
 }
 
+// Đề xuất mua chứa đợt này (nếu có)
+function ppOf(b) {
+  if (!b || !b.id) return null;
+  const dd = D(); const lid = dd.link.get(b.id); const ln = lid && dd.line.get(lid);
+  return (ln && dd.prop.get(ln.proposal_id)) || null;
+}
 function sourceLabel(b, it) {
   const dd = D();
   if (b.source === 'kho') {
@@ -364,9 +370,15 @@ function prDetailHTML(p) {
           <td></td><td class="bl">↳ Đợt ${k + 1}</td>
           <td class="nowrap"><input data-b="qty" value="${esc(b.qty)}" inputmode="decimal" class="right w80"> ${esc(it.unit)}</td>
           <td class="src">${sourceEditor(b, it, k)}</td>
-          <td><input data-b="supplier" value="${esc(b.supplier || '')}" placeholder="NCC" class="w120"></td>
-          <td><input data-b="po_no" value="${esc(b.po_no || '')}" placeholder="PO" class="w90"></td>
-          <td><input type="date" data-b="eta" value="${esc(b.eta || '')}"></td>
+          ${(() => { const pp = b.source === 'mua' ? ppOf(b) : null;
+            return pp ? `<td class="small">${esc(b.supplier || '') || '<span class="muted">—</span>'}</td><td class="mono small">${esc(b.po_no || '')}</td>
+              <td class="small nowrap">${esc(fmtD(b.eta)) || '<span class="muted">chưa có</span>'}<div><button class="linkbtn small" data-act="goto-pp" data-id="${pp.id}" title="NCC, PO, ngày về của đợt này nhập ở đề xuất mua — tự cập nhật về PR">✏ sửa ở ${esc(pp.pp_no)}</button></div></td>`
+            : b.source === 'kho'
+            ? `<td class="small muted" title="Hàng lấy từ kho tổng — không có NCC / PO">—</td><td class="small muted">—</td>
+              <td><input type="date" data-b="eta" value="${esc(b.eta || '')}" title="Ngày giao dự kiến (không bắt buộc)"></td>`
+            : `<td><input data-b="supplier" value="${esc(b.supplier || '')}" placeholder="NCC" class="w120"></td>
+              <td><input data-b="po_no" value="${esc(b.po_no || '')}" placeholder="PO" class="w90"></td>
+              <td><input type="date" data-b="eta" value="${esc(b.eta || '')}"></td>`; })()}
           <td class="small muted">chờ người nhận xác nhận</td>
           <td><select data-b="status">${bOpts(b.status || 'cho_xu_ly')}</select></td>
           <td class="nowrap">${confirmBtn}${bs.filter(x => OPEN_ST.includes(x.status) || !x.status).length > 1 ? `<button class="btn sm ghost danger" data-act="del-batch" data-item="${it.id}" data-idx="${k}" title="Gộp đợt này vào đợt khác">✕</button>` : ''}</td>
@@ -400,7 +412,7 @@ function prDetailHTML(p) {
     </div>
     ${p.atts.length ? `<div class="thumbs mb">${p.atts.map(a => `<figure class="thumb">${imgTag(a.path, a.file_name || '')}
         <figcaption>${a.delivery_id ? 'Nhận hàng ' + (delNo.get(a.delivery_id) || '') : a.item_id ? 'Dòng ' + (lineOfItem.get(a.item_id) || '?') : 'Ảnh chung'} · ${esc(profName(a.uploaded_by))}</figcaption></figure>`).join('')}</div>` : ''}
-    ${editable ? '<p class="small muted mb-s">Phòng vật tư: chọn nguồn (kho tổng / mua mới), NCC, PO, ngày về cho từng đợt rồi bấm <b>Lưu</b>. Chuyển trạng thái <b>Đang giao</b> khi đã xuất hàng — người đặt sẽ bấm <b>Nhận hàng</b> để xác nhận.</p>' : ''}
+    ${editable ? '<p class="small muted mb-s">Phòng vật tư: chọn nguồn (kho tổng / mua mới) rồi bấm <b>Lưu</b>. Hàng <b>mua mới</b>: không cần nhập ngày về ở đây — gom sang <b>Đề xuất mua</b> và nhập NCC / ngày về / PO một lần ở đó, PR tự cập nhật. Chuyển <b>Đang giao</b> khi đã xuất hàng (nút <b>Cập nhật nhanh cả phiếu…</b> đổi cả phiếu một lần) — người đặt sẽ bấm <b>Nhận hàng</b>.</p>' : ''}
     ${conf && !editable ? '<p class="small muted mb-s">Khi hàng tới công trường, bấm <b>✔ Nhận hàng</b> ở từng đợt: nhập số lượng thực nhận, đánh dấu nếu thiếu / sai chủng loại / kém chất lượng và chụp ảnh.</p>' : ''}
     <div class="table-wrap"><table class="items">
       <thead><tr><th>#</th><th>Vật tư / đợt giao</th><th>Số lượng</th><th>Nguồn hàng</th><th>NCC</th><th>Số PO</th><th>Ngày về dự kiến</th><th>Ngày nhận</th><th>Trạng thái</th>${editable ? '<th></th>' : '<th></th>'}</tr></thead>

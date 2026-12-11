@@ -878,7 +878,7 @@ export function DemoBackend() {
       return s.id;
     }),
 
-    createProposal: (title, note, batchIds, manual) => tx(() => {
+    createProposal: (title, note, batchIds, manual, defaults) => tx(() => {
       const u = req(['procurement', 'admin']);
       if (!String(title || '').trim()) fail('Nhập tiêu đề đề xuất');
       if (!(batchIds || []).length && !(manual || []).length) fail('Chưa chọn vật tư nào');
@@ -894,12 +894,13 @@ export function DemoBackend() {
       for (const id of batchIds || []) {
         const d = db.deliveries.find(x => x.id === id); const it = db.items.find(i => i.id === d.item_id); const pr = db.prs.find(p => p.id === it.pr_id);
         const k = it.material_id + '|' + it.unit;
-        if (!groups.has(k)) groups.set(k, { material_id: it.material_id, unit: it.unit, qty: 0, need: null, ids: [] });
-        const g = groups.get(k); g.qty = round6(g.qty + Number(d.qty)); g.ids.push(id); if (pr.need_date && (!g.need || pr.need_date < g.need)) g.need = pr.need_date;
+        if (!groups.has(k)) groups.set(k, { material_id: it.material_id, unit: it.unit, qty: 0, need: null, ids: [], etas: [], sups: new Set(), pos: new Set() });
+        const g = groups.get(k); g.qty = round6(g.qty + Number(d.qty)); g.ids.push(id);
+        if (d.eta) g.etas.push(d.eta); g.sups.add(d.supplier || null); g.pos.add(d.po_no || null); if (pr.need_date && (!g.need || pr.need_date < g.need)) g.need = pr.need_date;
       }
       let no = 0;
       for (const g of [...groups.values()].sort((a, b) => String(a.need || '9').localeCompare(String(b.need || '9')))) {
-        const ln = { id: uid(), proposal_id: pp.id, line_no: ++no, material_id: g.material_id, qty: g.qty, unit: g.unit, need_date: g.need, supplier: null, unit_price: null, eta: null, po_no: null, note: null, updated_at: now() };
+        const ln = { id: uid(), proposal_id: pp.id, line_no: ++no, material_id: g.material_id, qty: g.qty, unit: g.unit, need_date: g.need, supplier: g.sups.size === 1 ? [...g.sups][0] : null, unit_price: null, eta: g.etas.sort()[0] || null, po_no: g.pos.size === 1 ? [...g.pos][0] : null, note: null, updated_at: now() };
         db.lines.push(ln); for (const id of g.ids) db.links.push({ delivery_id: id, line_id: ln.id });
       }
       for (const m of manual || []) {
@@ -907,7 +908,35 @@ export function DemoBackend() {
         const q = Number(m.qty); if (!(q > 0)) fail('Số lượng mua phải lớn hơn 0');
         db.lines.push({ id: uid(), proposal_id: pp.id, line_no: ++no, material_id: mm.id, qty: q, unit: mm.unit, need_date: m.need_date || null, supplier: null, unit_price: null, eta: null, po_no: null, note: (m.note || '').trim() || 'Mua bổ sung kho tổng', updated_at: now() });
       }
+      // NCC / ngày về / PO nhập một lần → mọi dòng; rồi đẩy xuống các đợt PR liên kết
+      const dfl = Object.entries(defaults || {}).filter(([k, v]) => ['supplier', 'eta', 'po_no', 'unit_price'].includes(k) && String(v ?? '').trim() !== '');
+      for (const ln of db.lines.filter(l => l.proposal_id === pp.id)) {
+        for (const [k, v] of dfl) ln[k] = k === 'unit_price' ? Number(v) : String(v).trim();
+        for (const l of db.links.filter(l => l.line_id === ln.id)) {
+          const d = db.deliveries.find(x => x.id === l.delivery_id); if (!d || !OPEN_ST.includes(d.status)) continue;
+          if (ln.eta) d.eta = ln.eta; if (ln.supplier) d.supplier = ln.supplier; d.po_no = ln.po_no || pp.pp_no;
+          recalcItem(db.items.find(i => i.id === d.item_id));
+        }
+      }
       return { id: pp.id, pp_no: pp.pp_no, lines: no };
+    }),
+    updateProposalAll: (ppNo, f) => tx(() => {
+      req(['procurement', 'admin']);
+      const pp = db.proposals.find(p => p.pp_no === String(ppNo).toUpperCase()) || fail('Không tìm thấy đề xuất ' + ppNo);
+      if (pp.status === 'huy') fail('Đề xuất đã huỷ');
+      const ent = Object.entries(f || {}).filter(([k, v]) => ['supplier', 'eta', 'po_no', 'unit_price'].includes(k) && String(v ?? '').trim() !== '');
+      if (!ent.length) fail('Chưa nhập giá trị nào để áp dụng');
+      const lines = db.lines.filter(l => l.proposal_id === pp.id);
+      for (const ln of lines) {
+        for (const [k, v] of ent) ln[k] = k === 'unit_price' ? Number(v) : String(v).trim();
+        ln.updated_at = now();
+        for (const l of db.links.filter(l => l.line_id === ln.id)) {
+          const d = db.deliveries.find(x => x.id === l.delivery_id); if (!d || !OPEN_ST.includes(d.status)) continue;
+          if (ln.eta) d.eta = ln.eta; if (ln.supplier) d.supplier = ln.supplier; d.po_no = ln.po_no || pp.pp_no;
+          recalcItem(db.items.find(i => i.id === d.item_id));
+        }
+      }
+      return lines.length;
     }),
     updateProposal: (ppNo, status, note) => tx(() => {
       const u = req(['procurement', 'admin']);

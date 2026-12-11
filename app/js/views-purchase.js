@@ -101,7 +101,11 @@ function ppDetail(p, lines, staff, purch) {
       ${editable ? `<select data-ppst="${p.id}" class="w-auto">${stOpts}</select><input data-ppnote="${p.id}" placeholder="Ghi chú thu mua" class="w180"><button class="btn sm primary" data-act="pp-status" data-id="${p.id}">Cập nhật trạng thái</button>` : ''}
       <button class="btn sm" data-act="pp-export" data-id="${p.id}">⬇ Xuất Excel</button>
     </div>
-    ${editable ? '<p class="small muted mb-s">Thu mua: nhập NCC, đơn giá, ngày về dự kiến, số PO cho từng dòng rồi bấm <b>Lưu</b> — ngày về và NCC tự cập nhật vào các PR liên quan để công trường theo dõi.</p>' : ''}
+    ${editable ? `<div class="bulk-bar mb-s" data-ppbulk="${p.id}"><b class="small">Áp dụng cho tất cả ${lines.length} dòng:</b>
+        <input data-pa="supplier" placeholder="Nhà cung cấp" class="w140"><input type="date" data-pa="eta" title="Ngày về dự kiến" aria-label="Ngày về dự kiến"><input data-pa="po_no" placeholder="Số PO" class="w100">
+        <button class="btn sm primary" data-act="pp-all" data-id="${p.id}">Áp dụng</button>
+        <span class="spacer"></span><button class="btn sm" data-act="pp-save-all" data-id="${p.id}" title="Lưu mọi dòng đã sửa trong bảng dưới">💾 Lưu tất cả dòng</button></div>
+      <p class="small muted mb-s">Chỉ nhập những ô cần đổi rồi bấm <b>Áp dụng</b>, hoặc sửa từng dòng rồi bấm <b>Lưu tất cả dòng</b>. NCC, ngày về, PO tự cập nhật vào các PR liên quan.</p>` : ''}
     <div class="table-wrap"><table class="items">
       <thead><tr><th>#</th><th>Vật tư</th><th class="right">SL</th><th>Cho PR / công trường</th><th>Ngày cần</th><th>NCC</th><th class="right">Đơn giá</th><th>Ngày về dự kiến</th><th>Số PO</th><th>Ghi chú</th>${editable ? '<th></th>' : ''}</tr></thead>
       <tbody>${lines.map(l => { const m = dd.mat.get(l.material_id) || {};
@@ -149,13 +153,22 @@ Object.assign(ACT, {
       title: 'Lập đề xuất mua gửi Thu mua',
       body: `<p class="small">${sel.length} đợt · gộp thành <b>${mats.size} dòng</b> vật tư · công trường: ${esc(sites.join(', '))}</p>
         <div class="form"><label class="f full"><span class="req">Tiêu đề</span><input id="pp-title" value="Đề xuất mua vật tư ${fmtD(todayISO())} — ${esc(sites.join(', '))}"></label>
-        <label class="f full">Ghi chú cho Thu mua<textarea id="pp-note" rows="2" placeholder="vd: Ưu tiên giao trước ngày 05/12"></textarea></label></div>`,
+        <label class="f full">Ghi chú cho Thu mua<textarea id="pp-note" rows="2" placeholder="vd: Ưu tiên giao trước ngày 05/12"></textarea></label></div>
+        <h4 class="mt mb-s">Nhập một lần cho cả đề xuất <span class="small muted">(không bắt buộc)</span></h4>
+        <p class="small muted mb-s">Áp cho mọi dòng và tự ghi vào các PR liên quan — không phải nhập ngày về từng món ở PR nữa. Để trống thì giữ ngày về / NCC đã nhập ở PR (nếu có); sửa riêng từng dòng sau ở danh sách đề xuất.</p>
+        <div class="form"><label class="f">Nhà cung cấp<input id="pp-sup" placeholder="vd: Hòa Phát"></label>
+          <label class="f">Ngày về dự kiến<input type="date" id="pp-eta" min="${todayISO()}"></label>
+          <label class="f">Số PO<input id="pp-po" placeholder="để trống = dùng số đề xuất"></label>
+          <label class="f">Trạng thái<select id="pp-st"><option value="da_gui">Đã gửi Thu mua</option><option value="dang_mua">Đang mua</option><option value="da_mua">Đã mua</option></select></label></div>`,
       actions: [{ label: 'Huỷ', value: null }, { label: 'Gửi Thu mua', value: 'ok', primary: true, validate: v => v.title.trim() ? null : 'Nhập tiêu đề' }],
-      read: ov => ({ title: $('#pp-title', ov).value, note: $('#pp-note', ov).value }),
+      read: ov => ({ title: $('#pp-title', ov).value, note: $('#pp-note', ov).value, defaults: { supplier: $('#pp-sup', ov).value.trim(), eta: $('#pp-eta', ov).value, po_no: $('#pp-po', ov).value.trim() }, status: $('#pp-st', ov).value }),
     });
     if (action !== 'ok') return;
     let res;
-    const ok = await runAction(async () => { res = await ctx.B.createProposal(data.title, data.note, sel.map(x => x.d.id), []); }, null, () => S.buySel.clear());
+    const ok = await runAction(async () => {
+      res = await ctx.B.createProposal(data.title, data.note, sel.map(x => x.d.id), [], data.defaults);
+      if (res && data.status !== 'da_gui') await ctx.B.updateProposal(res.pp_no, data.status, null);
+    }, null, () => S.buySel.clear());
     if (ok && res) { toast(`Đã gửi ${res.pp_no} cho Thu mua`, 'ok'); S.pexpanded.add(res.id); renderProposals(); }
   },
   'pp-manual': async () => {
@@ -177,6 +190,27 @@ Object.assign(ACT, {
     const p = S.proposals.find(x => x.id === b.dataset.id);
     const st = $(`[data-ppst="${b.dataset.id}"]`).value, note = $(`[data-ppnote="${b.dataset.id}"]`).value;
     runAction(() => ctx.B.updateProposal(p.pp_no, st, note), `Đã cập nhật ${p.pp_no}: ${PP_ST[st][0]}`);
+  },
+  'pp-all': b => {
+    const p = S.proposals.find(x => x.id === b.dataset.id); const bar = $(`[data-ppbulk="${b.dataset.id}"]`);
+    const f = {}; for (const i of bar.querySelectorAll('[data-pa]')) if (i.value.trim()) f[i.dataset.pa] = i.value.trim();
+    if (!Object.keys(f).length) return toast('Nhập ít nhất một ô (NCC, ngày về hoặc PO)', 'err');
+    runAction(() => ctx.B.updateProposalAll(p.pp_no, f), `Đã áp dụng cho mọi dòng của ${p.pp_no} và các PR liên quan`);
+  },
+  'pp-save-all': async b => {
+    const p = S.proposals.find(x => x.id === b.dataset.id);
+    const trs = [...document.querySelectorAll('tr[data-line]')].filter(tr => S.lines.some(l => l.id === tr.dataset.line && l.proposal_id === p.id));
+    const jobs = [];
+    for (const tr of trs) {
+      const l = S.lines.find(x => x.id === tr.dataset.line); const v = k => tr.querySelector(`[data-lf="${k}"]`).value;
+      const price = v('unit_price').trim(); if (price && !(parseNum(price) >= 0)) return toast(`Dòng ${l.line_no}: đơn giá không hợp lệ`, 'err');
+      const f = { supplier: v('supplier').trim(), unit_price: price === '' ? '' : parseNum(price), eta: v('eta'), po_no: v('po_no').trim(), note: v('note').trim() };
+      const same = (f.supplier || null) === (l.supplier || null) && (f.unit_price === '' ? null : f.unit_price) === (l.unit_price == null ? null : Number(l.unit_price))
+        && (f.eta || null) === (l.eta || null) && (f.po_no || null) === (l.po_no || null) && (f.note || null) === (l.note || null);
+      if (!same) jobs.push([l.id, f]);
+    }
+    if (!jobs.length) return toast('Không có dòng nào thay đổi', '');
+    runAction(async () => { for (const [id, f] of jobs) await ctx.B.updateProposalLine(id, f); }, `Đã lưu ${jobs.length} dòng — ngày về / NCC đã cập nhật vào các PR liên quan`);
   },
   'pp-line-save': b => {
     const tr = b.closest('tr'); const v = k => $(`[data-lf="${k}"]`, tr).value;

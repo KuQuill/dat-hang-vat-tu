@@ -289,3 +289,6 @@ th.sortable:hover{color:var(--primary)}
 .wk-ph-a{text-decoration:none}
 .wk-viewer{text-align:center;min-height:120px}
 .wk-viewer img{max-width:100%;max-height:70vh}
+.w140{width:140px}
+.bulk-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border:1px dashed var(--border);border-radius:8px;background:var(--bg-soft,rgba(0,0,0,.03))}
+.bulk-bar input{width:auto}

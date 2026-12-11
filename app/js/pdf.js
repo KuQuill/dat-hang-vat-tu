@@ -112,16 +112,19 @@ export async function exportPRPdf(prId) {
     wrap.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff';
     wrap.innerHTML = docHTML(pr, imgs);
     document.body.appendChild(wrap);
+    // html2canvas chụp lệch theo vị trí cuộn trang → mất dòng / trang trắng. Cuộn về đầu khi chụp rồi trả lại.
+    const sx = window.scrollX, sy = window.scrollY;
+    window.scrollTo(0, 0);
     try {
       await window.html2pdf().set({
         margin: [10, 10, 12, 10], filename: `${pr.pr_no}.pdf`,
         image: { type: 'jpeg', quality: 0.95 },
-        html2canvas: { scale: imgs.length > 18 ? 1.5 : 2, backgroundColor: '#ffffff', useCORS: true },
+        html2canvas: { scale: imgs.length > 18 ? 1.5 : 2, backgroundColor: '#ffffff', useCORS: true, scrollX: 0, scrollY: 0 },
         enableLinks: true,   // link sản phẩm trong ghi chú bấm được trong PDF
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         pagebreak: { mode: ['css', 'legacy'] },
       }).from(wrap.firstElementChild).save();
-    } finally { wrap.remove(); }
+    } finally { wrap.remove(); window.scrollTo(sx, sy); }
     toast(`Đã xuất ${pr.pr_no}.pdf`, 'ok');
   } catch (e) {
     // Dự phòng: mở bản in để chọn "Lưu thành PDF"
