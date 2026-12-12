@@ -9,17 +9,15 @@ export function SupaBackend() {
   const BUCKET = 'pr-images';
   const toErr = e => Object.assign(new Error(e.message || String(e)), { network: /fetch|network/i.test(e.message || '') });
   async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args); if (error) throw toErr(error); return data; }
-  async function all(table, select, build) {
-    let out = [], from = 0;
-    for (;;) {
-      let q = sb.from(table).select(select);
-      if (build) q = build(q);
-      const { data, error } = await q.range(from, from + 999);
-      if (error) throw toErr(error);
-      out = out.concat(data || []);
-      if (!data || data.length < 1000) return out;
-      from += 1000;
-    }
+  const PAGE = 1000;
+  async function all(table, select, build, pages = 1) {
+    const page = async from => { let q = sb.from(table).select(select); if (build) q = build(q);
+      const { data, error } = await q.range(from, from + PAGE - 1); if (error) throw toErr(error); return data || []; };
+    // tải trước `pages` trang cùng lúc; trang cuối còn đầy thì tải tiếp
+    const first = await Promise.all(Array.from({ length: pages }, (_, k) => page(k * PAGE)));
+    let out = [].concat(...first), from = pages * PAGE;
+    if (first[first.length - 1].length < PAGE) return out;
+    for (;;) { const d = await page(from); out = out.concat(d); if (d.length < PAGE) return out; from += PAGE; }
   }
   return {
     async session() { const { data } = await sb.auth.getSession(); return data.session ? data.session.user : null; },
@@ -32,14 +30,15 @@ export function SupaBackend() {
     async changePassword(pw) { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw toErr(error); },
 
     async pull(since) {
-      const [sites, groups, subgroups, workCats, materials, profiles, stock, assets, proposals, lines, links, prs, items, atts] = await Promise.all([
+      // Mọi truy vấn không phụ thuộc nhau chạy song song trong 1 lượt (giảm số lần chờ mạng)
+      const [sites, groups, subgroups, workCats, materials, profiles, stock, assets, proposals, lines, links, prs, items, atts, prIdRows, fullDeliveries] = await Promise.all([
         all('sites', '*', q => q.order('code')),
         all('material_groups', '*', q => q.order('priority')),
         all('material_subgroups', '*', q => q.order('name')),
         all('work_categories', '*', q => q.order('sort')),
-        all('materials', 'id,code,name,spec,unit,group_code,subgroup_id,image_path,is_new,active,name_en,spec_en,thickness,kind,coat_code', q => q.order('code')),
+        all('materials', 'id,code,name,spec,unit,group_code,subgroup_id,image_path,is_new,active,name_en,spec_en,thickness,kind,coat_code', q => q.order('code'), 2),
         all('profiles', 'id,email,full_name,phone,role,site_id,active', q => q.order('full_name')),
-        all('stock', '*'),
+        all('stock', '*', q => q.order('id'), 2),
         all('assets', '*', q => q.order('asset_code')),
         all('purchase_proposals', '*', q => q.order('created_at', { ascending: false })),
         all('proposal_lines', '*', q => q.order('line_no')),
@@ -47,10 +46,11 @@ export function SupaBackend() {
         all('purchase_requests', '*', q => (since.pr ? q.gte('updated_at', since.pr) : q).order('updated_at')),
         all('pr_items', '*', q => (since.item ? q.gte('updated_at', since.item) : q).order('updated_at')),
         all('pr_attachments', '*', q => (since.att ? q.gte('created_at', since.att) : q).order('created_at')),
+        // Tải tăng dần không thấy PR đã bị xoá → lấy danh sách id hiện có để bỏ PR đã xoá khỏi bộ nhớ máy
+        since.pr ? all('purchase_requests', 'id') : null,
+        since.item ? null : all('pr_deliveries', '*', q => q.order('batch_no')),
       ]);
-      let deliveries = [], changedItems = null, changedPrs = null, prIds = null;
-      // Tải tăng dần không thấy PR đã bị xoá → lấy danh sách id hiện có để bỏ PR đã xoá khỏi bộ nhớ máy
-      if (since.pr) prIds = (await all('purchase_requests', 'id')).map(r => r.id);
+      let deliveries = fullDeliveries || [], changedItems = null, changedPrs = null, prIds = prIdRows ? prIdRows.map(r => r.id) : null;
       if (since.pr) {
         // PR có thay đổi → tải lại toàn bộ dòng hàng của PR đó (để bỏ các dòng đã xoá khi sửa PR)
         changedPrs = prs.map(p => p.id);
@@ -60,8 +60,7 @@ export function SupaBackend() {
           for (const it of await all('pr_items', '*', q => q.in('pr_id', chunk))) if (!have.has(it.id)) { items.push(it); have.add(it.id); }
         }
       }
-      if (!since.item) deliveries = await all('pr_deliveries', '*', q => q.order('batch_no'));
-      else {
+      if (since.item) {
         changedItems = items.map(i => i.id);
         for (let k = 0; k < changedItems.length; k += 100) {
           const chunk = changedItems.slice(k, k + 100);
