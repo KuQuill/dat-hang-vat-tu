@@ -61,6 +61,7 @@ Phòng vật tư chuyển đợt sang "Đang giao" ──► Công trường b�
   **Hạng mục thi công** chọn ở màn hình Đặt hàng (CB, XD, MEP, PCCC, HT, NT, HTKT, CQ, TB, K… — sửa / thêm ở màn hình **Dự án**); số thứ tự đếm riêng cho từng dự án + hạng mục.
 - **Đặt nhầm?** Ở màn hình Theo dõi bấm **↩ Thu hồi & sửa** → PR chuyển *Đã thu hồi – đang sửa*, kế hoạch giao và hàng đang giữ ở kho được nhả ra →
   sửa ở màn hình Đặt hàng → **Gửi lại PR đã sửa** → thành bản **R2, R3…** và chờ duyệt lại.
+- **Ảnh khi sửa PR:** mở lại PR đã thu hồi thì ảnh đã gửi hiện lại trong form, đúng dòng vật tư (viền nét đứt, nhãn *đã gửi*). Bấm ✕ để gỡ, đổi dòng ở ô chọn dưới mỗi ảnh, thêm ảnh mới như bình thường. Khi **Gửi lại PR đã sửa**, ảnh giữ lại được gắn vào đúng dòng mới, ảnh đã gỡ bị xoá khỏi PR (`update_pr(..., p_keep)`; ảnh nhận hàng không bị ảnh hưởng). Xoá một dòng vật tư thì ảnh của dòng đó chuyển thành ảnh chung, không mất.
 - Thu hồi được khi PR đang chờ duyệt, bị từ chối, đã duyệt hoặc đã đặt hàng — nhưng **chưa có đợt nào đang giao / đã nhận** và Thu mua **chưa đang mua** cho PR đó.
 - Người đặt hoặc quản lý thu hồi / sửa được. Người đặt huỷ được PR khi chờ duyệt / đã thu hồi / bị từ chối (PR đã duyệt: thu hồi trước rồi huỷ);
   quản lý huỷ được PR chưa có hàng đi đường (đến *Đã đặt hàng*); quản trị huỷ được đến trước khi nhận đủ.
@@ -154,7 +155,7 @@ Phòng vật tư thêm nhóm / nhóm con trong *Kho & tài sản → 🗂 Nhóm 
 ## Bước 1 — Tạo Supabase
 
 1. https://supabase.com → **New project** → Region **Southeast Asia (Singapore)**.
-2. **SQL Editor** → chạy lần lượt `001_init.sql`, `002_pr_code_recall_sites.sql`, `003_work_categories_receiver.sql`, `004_roles_manager.sql`, `005_workshop_alloc.sql`, `006_audit_log.sql`, `007_delete_site_category.sql`, `008_english_names.sql`, `009_material_attrs.sql`, `010_import_new_codes.sql`, `011_approved_via.sql`, …, `018_proposal_defaults.sql` (thư mục `supabase/migrations/`).
+2. **SQL Editor** → chạy lần lượt `001_init.sql`, `002_pr_code_recall_sites.sql`, `003_work_categories_receiver.sql`, `004_roles_manager.sql`, `005_workshop_alloc.sql`, `006_audit_log.sql`, `007_delete_site_category.sql`, `008_english_names.sql`, `009_material_attrs.sql`, `010_import_new_codes.sql`, `011_approved_via.sql`, …, `018_proposal_defaults.sql`, `019_edit_pr_images.sql` (thư mục `supabase/migrations/`).
 3. Thêm công trường:
    ```sql
    insert into public.sites (code, name, address, manager) values

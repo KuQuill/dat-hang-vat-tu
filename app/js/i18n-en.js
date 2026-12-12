@@ -442,4 +442,9 @@ export default {
   'Tích ô đầu dòng để chỉ áp cho các dòng đã chọn.': 'Tick the box at the start of a line to apply only to the selected lines.',
   'Đã áp dụng cho {} dòng đã chọn của {} và các PR liên quan': 'Applied to {} selected lines of {} and the related PRs',
   'Chọn mọi dòng': 'Select all lines',
+  'Dòng {} · {}': 'Line {} · {}',
+  'đã gửi': 'sent',
+  '{} ảnh đã gửi trước — bấm ✕ để gỡ, đổi dòng ở ô chọn dưới ảnh. Ảnh gỡ sẽ bị xoá khỏi PR khi bấm': '{} photos sent earlier — click ✕ to remove, change the line in the box under the photo. Removed photos are deleted from the PR when you click',
+  'Ảnh thuộc dòng': 'Photo belongs to line',
+  'Ảnh của dòng vừa xoá đã chuyển thành ảnh chung — bấm ✕ trên ảnh nếu muốn bỏ': 'Photos of the deleted line became general photos — click ✕ on a photo to remove it',
 };

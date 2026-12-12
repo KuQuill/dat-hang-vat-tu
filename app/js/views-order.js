@@ -2,7 +2,7 @@
 import { tr } from './i18n.js';
 import { S, ctx, ACT, VIEWS, INPUTS, KEY, LS, IDB, DEMO, CONFIG, hooks, $, $$, esc, norm, uid, todayISO, fmtD, fmtDT, fmtN, parseNum, isNet, debounce,
          toast, modal, confirmBox, ROLE, siteByCode, siteById, siteOptions, groupOptions, matchMaterials, MATCH, khoFree, kindOf, D,
-         filesToImages, pickFiles, uploadImages, MAX_IMG_PER_PR, parsePaste, canOrder, allocText, allocSum, allocCode, parseAllocText } from './core.js';
+         filesToImages, pickFiles, uploadImages, MAX_IMG_PER_PR, parsePaste, canOrder, allocText, allocSum, allocCode, parseAllocText, imgTag, loadVisibleImages } from './core.js';
 
 /* ---------- Nháp ---------- */
 const newRow = () => ({ key: uid(), name: '', spec: '', unit: '', qty: '', note: '', group: '', material_id: null, code: null, force_new: false, alloc: [] });
@@ -20,12 +20,12 @@ function loadDraft() {
   if (!S.draft.rows.length) S.draft.rows = [newRow(), newRow(), newRow()];
 }
 const saveDraft = debounce(() => LS.set(KEY.draft, S.draft), 300);
-const saveDraftImages = () => IDB.set(KEY.draftImgs, S.draftImages.map(({ id, row, name, blob }) => ({ id, row, name, blob })));
-const imgURL = im => im._url || (im._url = URL.createObjectURL(im.blob));
+const saveDraftImages = () => IDB.set(KEY.draftImgs, S.draftImages.map(({ id, row, name, blob, att_id, path }) => ({ id, row, name, blob, att_id, path })));
+const imgURL = im => im.blob ? (im._url || (im._url = URL.createObjectURL(im.blob))) : ((S.urlCache.get(im.path) || {}).url || '');
 document.addEventListener('app:init', async () => {
   loadDraft();
   const imgs = await IDB.get(KEY.draftImgs);
-  if (Array.isArray(imgs)) S.draftImages = imgs.filter(im => im && im.blob);
+  if (Array.isArray(imgs)) S.draftImages = imgs.filter(im => im && (im.blob || (im.att_id && im.path)));
 });
 document.addEventListener('app:before-render', () => hideAC());
 
@@ -149,13 +149,19 @@ function rowHTML(r, i) {
 function draftThumbsHTML() {
   if (!S.draftImages.length) return '<div class="muted small mt">Chưa có ảnh. Có thể chụp ảnh mẫu vật tư, bản vẽ, hiện trạng… để phòng vật tư dễ xử lý.</div>';
   const idx = new Map(S.draft.rows.map((r, i) => [r.key, i + 1]));
-  return `<div class="thumbs">${S.draftImages.map(im => `<figure class="thumb"><img src="${imgURL(im)}" alt="${esc(im.name)}" data-act="view-local" data-id="${im.id}">
-      <figcaption>${im.row ? 'Dòng ' + (idx.get(im.row) || '?') : 'Ảnh chung'} · ${esc(im.name)}</figcaption>
+  const rowOpts = sel => `<option value="">Ảnh chung</option>${S.draft.rows.map((r, i) => r.name.trim() || r.material_id ? `<option value="${r.key}" ${r.key === sel ? 'selected' : ''}>Dòng ${i + 1}${r.name ? ' · ' + esc(r.name.slice(0, 22)) : ''}</option>` : '').join('')}`;
+  const old = S.draftImages.filter(im => im.att_id).length;
+  return `${old ? `<div class="small muted mt">${old} ảnh đã gửi trước — bấm ✕ để gỡ, đổi dòng ở ô chọn dưới ảnh. Ảnh gỡ sẽ bị xoá khỏi PR khi bấm <b>Gửi lại PR đã sửa</b>.</div>` : ''}
+    <div class="thumbs">${S.draftImages.map(im => `<figure class="thumb${im.att_id ? ' old' : ''}">${im.blob
+        ? `<img src="${imgURL(im)}" alt="${esc(im.name)}" data-act="view-local" data-id="${im.id}">`
+        : imgTag(im.path, im.name || '')}
+      <figcaption><select data-imgrow="${im.id}" aria-label="Ảnh thuộc dòng">${rowOpts(im.row)}</select>${im.att_id ? ' <span class="badge b-gray">đã gửi</span>' : ''}</figcaption>
       <button class="x" data-act="del-img" data-id="${im.id}" title="Bỏ ảnh">✕</button></figure>`).join('')}</div>`;
 }
 VIEWS.order = {
   title: 'Đặt hàng',
   show: () => canOrder(),
+  after() { if (S.draftImages.some(im => im.att_id)) loadVisibleImages(); },
   html() {
     const d = S.draft; const s = siteByCode(d.site_code);
     const ed = d.editing;
@@ -206,7 +212,7 @@ function refreshRow(key) {
 }
 function refreshRowStatus(key) { const r = S.draft.rows.find(x => x.key === key); const td = $(`tr[data-row="${key}"] [data-st]`); if (r && td) td.innerHTML = rowStatus(r); }
 function refreshAvail(key) { const r = S.draft.rows.find(x => x.key === key); const el = $(`tr[data-row="${key}"] [data-av]`); if (r && el) el.innerHTML = availText(r); }
-const refreshDraftThumbs = () => { const el = $('#draft-thumbs'); if (el) el.innerHTML = draftThumbsHTML(); };
+const refreshDraftThumbs = () => { const el = $('#draft-thumbs'); if (el) { el.innerHTML = draftThumbsHTML(); loadVisibleImages(); } };
 function pickMaterial(key, id) {
   const r = S.draft.rows.find(x => x.key === key); const m = D().mat.get(id);
   if (!r || !m) return;
@@ -251,7 +257,14 @@ document.addEventListener('focusout', e => { if (e.target.dataset && e.target.da
 window.addEventListener('resize', hideAC);
 
 INPUTS.push(e => {
-  const t = e.target; const tr = t.closest('tr[data-row]');
+  const t = e.target;
+  if (t.dataset && t.dataset.imgrow) {
+    const im = S.draftImages.find(x => x.id === t.dataset.imgrow); if (!im) return true;
+    const prev = im.row; im.row = t.value || null; saveDraftImages();
+    if (e.type === 'change') { refreshDraftThumbs(); for (const k of [prev, im.row]) if (k) refreshRow(k); }
+    return true;
+  }
+  const tr = t.closest('tr[data-row]');
   if (tr && t.dataset.f) {
     const r = S.draft.rows.find(x => x.key === tr.dataset.row); if (!r) return true;
     const f = t.dataset.f;
@@ -368,7 +381,9 @@ async function submitOrder() {
   };
   const wasEdit = !!d.editing;
   const lineOf = im => (im.row ? (rows.findIndex(r => r.key === im.row) + 1) || null : null);
-  const imgs = S.draftImages.filter(im => !im.row || rows.some(r => r.key === im.row));
+  const all = S.draftImages.map(im => (im.row && !rows.some(r => r.key === im.row) ? { ...im, row: null } : im));
+  const imgs = all.filter(im => im.blob);
+  if (d.editing) payload.keep = all.filter(im => im.att_id).map(im => ({ id: im.att_id, line: lineOf(im) }));
   const btn = $('#btn-submit'); if (btn) { btn.disabled = true; btn.textContent = imgs.length ? 'Đang tải ảnh và gửi…' : 'Đang gửi…'; }
   try {
     payload.attachments = await uploadImages(imgs, im => ({ line: lineOf(im) }));
@@ -525,7 +540,11 @@ function loadPRForEdit(prId) {
     rows: its.map(i => { const m = D().mat.get(i.material_id) || {}; return Object.assign(newRow(), { material_id: i.material_id, code: m.code, name: m.name || '', spec: m.spec || '', unit: i.unit, qty: String(i.qty), note: i.note || '',
       alloc: (i.alloc || []).map(a => ({ site: allocCode(a), qty: Number(a.qty) })) }); }) };
   if (!S.draft.rows.length) S.draft.rows = [newRow()];
-  S.draftImages = []; saveDraftImages(); LS.set(KEY.draft, S.draft);
+  const keyOfItem = new Map(its.map((i, k) => [i.id, (S.draft.rows[k] || {}).key]));
+  S.draftImages = S.atts.filter(a => a.pr_id === pr.id && !a.delivery_id)
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+    .map(a => ({ id: uid(), att_id: a.id, path: a.path, name: a.file_name || 'anh.jpg', row: (a.item_id && keyOfItem.get(a.item_id)) || null }));
+  saveDraftImages(); LS.set(KEY.draft, S.draft);
   S.tab = 'order'; LS.set(KEY.tab, S.tab); hooks.render(); window.scrollTo(0, 0);
   toast(`Đang sửa ${pr.pr_no} — sửa xong bấm "Gửi lại PR đã sửa"`, '');
 }
@@ -539,7 +558,7 @@ Object.assign(ACT, {
   'add-row': () => { const r = newRow(); S.draft.rows.push(r); saveDraft(); const tmp = document.createElement('tbody'); tmp.innerHTML = rowHTML(r, S.draft.rows.length - 1); $('#rows').appendChild(tmp.firstElementChild); $(`tr[data-row="${r.key}"] [data-f="name"]`).focus(); },
   'del-row': b => {
     const k = b.dataset.key; S.draft.rows = S.draft.rows.filter(r => r.key !== k); if (!S.draft.rows.length) S.draft.rows.push(newRow());
-    if (S.draftImages.some(im => im.row === k)) { S.draftImages = S.draftImages.filter(im => im.row !== k); saveDraftImages(); }
+    if (S.draftImages.some(im => im.row === k)) { for (const im of S.draftImages) if (im.row === k) im.row = null; saveDraftImages(); toast('Ảnh của dòng vừa xoá đã chuyển thành ảnh chung — bấm ✕ trên ảnh nếu muốn bỏ', ''); }
     saveDraft(); hooks.render();
   },
   'clear-rows': async () => {
@@ -549,7 +568,7 @@ Object.assign(ACT, {
   paste: () => pasteFromExcel(),
   'add-img': b => addDraftImages(b.dataset.key || null),
   'del-img': b => { const im = S.draftImages.find(x => x.id === b.dataset.id); S.draftImages = S.draftImages.filter(x => x.id !== b.dataset.id); saveDraftImages(); refreshDraftThumbs(); if (im && im.row) refreshRow(im.row); },
-  'view-local': b => { const im = S.draftImages.find(x => x.id === b.dataset.id); if (im) modal({ title: im.name, wide: true, body: `<img class="viewer" src="${imgURL(im)}" alt="">`, actions: [{ label: 'Đóng', value: null }] }); },
+  'view-local': b => { const im = S.draftImages.find(x => x.id === b.dataset.id); if (im && imgURL(im)) modal({ title: im.name, wide: true, body: `<img class="viewer" src="${imgURL(im)}" alt="">`, actions: [{ label: 'Đóng', value: null }] }); },
   'pick-best': b => pickMaterial(b.dataset.key, b.dataset.id),
   'force-new': b => { const r = S.draft.rows.find(x => x.key === b.dataset.key); if (r) { r.force_new = true; saveDraft(); refreshRowStatus(r.key); refreshCodes(); } },
   submit: () => submitOrder(),

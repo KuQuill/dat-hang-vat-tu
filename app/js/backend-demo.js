@@ -551,6 +551,13 @@ export function DemoBackend() {
       const oldNo = pr.pr_no;
       db.items = db.items.filter(i => i.pr_id !== pr.id);
       const out = insertItems(u, pr, p.items, 'html');
+      if (Array.isArray(p.keep)) {   // ảnh cũ: gỡ ảnh không giữ, gắn lại ảnh giữ vào dòng mới
+        const keep = new Map(p.keep.map(k => [k.id, k.line]));
+        db.atts = db.atts.filter(a => a.pr_id !== pr.id || a.delivery_id || keep.has(a.id));
+        for (const a of db.atts) if (a.pr_id === pr.id && !a.delivery_id && keep.has(a.id)) {
+          const ln = keep.get(a.id); const it = ln ? db.items.find(i => i.pr_id === pr.id && i.line_no === ln) : null; a.item_id = it ? it.id : null;
+        }
+      }
       const base = pr.base_no || pr.pr_no.replace(/\.R\d+$/, ''); const rev = (pr.revision || 1) + 1; const no = `${base}.R${rev}`;
       Object.assign(pr, { pr_no: no, base_no: base, revision: rev, need_date: p.need_date, title: String(p.title || '').trim().slice(0, 200) || no, note: p.note || null,
                           delivery_place: p.delivery_place.trim(), receiver_name: p.receiver_name.trim(), receiver_phone: p.receiver_phone.trim(), status: 'cho_duyet', reject_reason: null, updated_at: now() });

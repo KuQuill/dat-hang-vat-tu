@@ -103,7 +103,7 @@ export function SupaBackend() {
     prNextSeq: (site, cat) => rpc('pr_next_seq', { p_site_code: site, p_category: cat }),
     updatePR: (pr, p) => rpc('update_pr', { p_pr: pr, p_need_date: p.need_date, p_items: p.items, p_title: p.title || null,
                                       p_note: p.note || null, p_delivery_place: p.delivery_place || null, p_attachments: p.attachments || null,
-                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null }),
+                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null, p_keep: p.keep || null }),
     upsertWorkCategory: w => rpc('upsert_work_category', { p_code: w.code, p_name: w.name, p_sort: w.sort ?? 100, p_active: w.active !== false }),
     recallPR: (pr, reason) => rpc('recall_pr', { p_pr: pr, p_reason: reason || null }),
     setTranslations: (items, force = false) => rpc('set_translations', { p_items: items, p_force: force }),
