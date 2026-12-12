@@ -136,6 +136,8 @@ async function exportWork() {
     ['3. Trưởng phòng điền "Người phụ trách" và "Hạn xử lý" rồi gửi file cho nhóm. Mỗi người lọc cột Người phụ trách để xem việc của mình.'],
     ['4. Làm xong cập nhật trên web (Theo dõi / Đề xuất mua). File này là bản chụp tại lúc xuất — xuất lại để có số mới.'],
     [''], ['Các loại việc:'], ...WORK_ORDER.map(k => ['• ' + WORK[k]])];
+  try { const x = await import('./xlsx-pretty.js'); return await x.exportWorkPretty({ head, rows, bySite, byWork, guide, who, file: `phan-viec-vat-tu-${t}` }); }
+  catch (e) { console.warn('Excel định dạng lỗi, xuất bản thường', e); }
   await exportBook([
     { name: 'Phan viec', aoa: main, cols: [5, 34, 10, 22, 9, 9, 18, 11, 6, 11, 30, 22, 7, 8, 6, 10, 18, 12, 13, 14, 8, 18, 12, 24, 36, 30], merges: [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }], autofilter: `A3:Z${main.length}` },
     { name: 'Theo du an', aoa: bySite, cols: [12, 10, 11, 9, ...WORK_ORDER.map(() => 16), 8] },
@@ -674,7 +676,10 @@ Object.assign(ACT, {
     renderParts();
     toast(n ? `Đã chọn thêm ${n} vật tư chưa có ngày về — nhập ngày về ở thanh dưới màn hình` : 'Không còn vật tư nào chưa có ngày về trong danh sách đang lọc', n ? 'ok' : '');
   },
-  'export-track': () => {
+  'export-track': async () => {
+    const list = sortPRs(applyFilters(enrich()));
+    try { const x = await import('./xlsx-pretty.js'); return await x.exportTrackPretty(list); }
+    catch (e) { console.warn('Excel định dạng lỗi, xuất bản thường', e); toast('Không tạo được file có ảnh — xuất bản dữ liệu thường', ''); }
     const rows = [];
     for (const p of sortPRs(applyFilters(enrich()))) for (const i of p.its) {
       const bs = i.batches.length ? i.batches : [null];

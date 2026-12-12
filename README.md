@@ -96,6 +96,10 @@ Phòng vật tư chuyển đợt sang "Đang giao" ──► Công trường b�
 ### Đề xuất mua: gom theo dự án
 Danh sách *Vật tư cần mua mới* gom theo **dự án** → trong mỗi dự án gom theo vật tư → từng đợt. Tích cả dự án, một vật tư hoặc từng đợt rồi bấm *Lập đề xuất mua*; khi lập đề xuất, các đợt cùng vật tư vẫn gộp thành 1 dòng.
 
+### Excel dễ đọc (như phiếu PDF)
+- **⬇ Xuất Excel** ở màn hình Theo dõi: mỗi PR một dải tiêu đề (số PR, dự án, người đặt, ngày cần, nơi nhận, trạng thái), bên dưới là các dòng vật tư / đợt giao; **ảnh của dòng vật tư nhúng ngay trong ô**, **link sản phẩm bấm được**, cột rộng sẵn, dòng tiêu đề cố định, có nút lọc. Sheet **Hinh anh** in mọi ảnh cỡ lớn (3 ảnh mỗi hàng, ghi rõ PR / dòng). Dùng ExcelJS (tải khi bấm xuất); lỗi thì tự xuất bản dữ liệu thường như trước.
+- **⬇ Excel phân việc** cũng có ảnh vật tư, link bấm được, tô màu ưu tiên và ô cần điền.
+
 ### Excel phân việc (phòng vật tư)
 Màn hình Theo dõi → **⬇ Excel phân việc** (chỉ phòng vật tư / quản trị): mọi việc còn mở của các PR đã duyệt theo bộ lọc đang xem — mỗi đợt giao (hoặc dòng chưa chia đợt) một dòng, kèm **Việc cần làm** (xử lý vấn đề nhận hàng · chia đợt / chọn nguồn · xuất kho · lập đề xuất mua · theo dõi thu mua · giao hàng · nhắc nhận hàng), **Ưu tiên** (Cao: có vấn đề / trễ / cần trong 3 ngày; Trung bình: trong 7 ngày) và cột trống **Người phụ trách / Hạn xử lý / Ghi chú phân công** để chia việc. Kèm sheet tổng hợp theo dự án, theo loại việc và hướng dẫn.
 
@@ -155,7 +159,7 @@ Phòng vật tư thêm nhóm / nhóm con trong *Kho & tài sản → 🗂 Nhóm 
 ## Bước 1 — Tạo Supabase
 
 1. https://supabase.com → **New project** → Region **Southeast Asia (Singapore)**.
-2. **SQL Editor** → chạy lần lượt `001_init.sql`, `002_pr_code_recall_sites.sql`, `003_work_categories_receiver.sql`, `004_roles_manager.sql`, `005_workshop_alloc.sql`, `006_audit_log.sql`, `007_delete_site_category.sql`, `008_english_names.sql`, `009_material_attrs.sql`, `010_import_new_codes.sql`, `011_approved_via.sql`, …, `018_proposal_defaults.sql`, `019_edit_pr_images.sql`, `020_rls_initplan.sql` (tăng tốc đọc dữ liệu: RLS gọi hàm kiểm tra quyền 1 lần mỗi truy vấn) (thư mục `supabase/migrations/`).
+2. **SQL Editor** → chạy lần lượt `001_init.sql`, `002_pr_code_recall_sites.sql`, `003_work_categories_receiver.sql`, `004_roles_manager.sql`, `005_workshop_alloc.sql`, `006_audit_log.sql`, `007_delete_site_category.sql`, `008_english_names.sql`, `009_material_attrs.sql`, `010_import_new_codes.sql`, `011_approved_via.sql`, …, `018_proposal_defaults.sql`, `019_edit_pr_images.sql`, `020_rls_initplan.sql` (tăng tốc đọc dữ liệu: RLS gọi hàm kiểm tra quyền 1 lần mỗi truy vấn), `021_seq_3_digits.sql` (số PR từ 100 trở lên giữ đủ 3 chữ số) (thư mục `supabase/migrations/`).
 3. Thêm công trường:
    ```sql
    insert into public.sites (code, name, address, manager) values
