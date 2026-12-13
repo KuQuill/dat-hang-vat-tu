@@ -48,6 +48,7 @@ Phòng vật tư chuyển đợt sang "Đang giao" ──► Công trường b�
 | Màn hình | Ai dùng | Nội dung |
 |---|---|---|
 | **Tổng quan** (tab đầu, mở ngay khi đăng nhập) | Mọi người — phòng vật tư / quản lý / quản trị xem toàn công ty, công trường xem dự án của mình | Thẻ số liệu PR theo trạng thái và trễ hạn · Việc cần chú ý hôm nay (trễ, có vấn đề, sắp đến hạn chưa giao, chờ duyệt > 2 ngày) · Bảng theo dự án / hạng mục (PR mở, dòng hàng mở, % nhận đủ, PR trễ, cần hàng sớm nhất) · Kho tổng (dưới tồn tối thiểu, hết hàng) · Thời gian xử lý trung bình · Biểu đồ 8 tuần. Kỳ: đơn đang mở + 30 ngày (đổi được). **Bấm mọi con số / dòng để đi tới danh sách và chi tiết PR** (mở ở Theo dõi, có nút ← Quay lại Tổng quan) |
+| **Nhận hàng** (tab thứ 2, có số đợt đang chờ nhận) | Mọi người — công trường thấy hàng của dự án mình và PR mình đặt; phòng vật tư / quản lý lọc theo công trường | Mỗi đợt hàng đang giao tới là 1 thẻ: **✔ Nhận đủ** (1 bước xác nhận, chọn ngày, chụp ảnh tuỳ chọn) hoặc **⚠ Có vấn đề** (thiếu / thừa / sai / hỏng). **Nhận đủ cả phiếu** bằng 1 nút. Hàng chưa báo giao (tới sớm) vẫn nhận được ở mục thu gọn bên dưới. Hàng theo chiếc mua mới (xe, máy) phải ghi biển số / seri nên luôn mở hộp thoại đầy đủ |
 | **1. Thông tin** | Mọi người | Công trường, ngày cần, địa điểm giao; thông tin cá nhân; đổi mật khẩu |
 | **2. Đặt hàng** | Công trường · Quản lý · Quản trị | Hạng mục thi công, **ngày cần có hàng**, **nơi nhận hàng + người nhận + SĐT**, diễn giải, vật tư (vật tư mới hiện **mã tự động dự kiến**) (gợi ý từ kho + **số còn trống ở kho tổng**, báo **cần mua mới**), dán từ Excel, ảnh |
 | **3. Theo dõi & nhận hàng** | Mọi người | Toàn bộ PR. **Quản lý duyệt**; phòng vật tư chia đợt, chọn nguồn kho / mua, NCC, PO, ngày về. Công trường **xác nhận nhận hàng** từng đợt |
@@ -234,3 +235,11 @@ update public.profiles set site_id = null where site_id in (select id from publi
 delete from public.sites where code like 'TEST%';
 ```
 Ảnh thử trong Storage → bucket `pr-images` xoá thủ công nếu cần.
+
+
+### Giao diện điện thoại (v3.14)
+- Đầu trang gọn: khi cuộn chỉ thanh tab dính trên cùng; tab đang mở tự cuộn vào giữa.
+- Đặt hàng: mỗi dòng vật tư là 1 thẻ (tên, quy cách, số lượng + ĐVT, ghi chú), không phải kéo ngang.
+- Theo dõi: bộ lọc thu gọn sau nút **⚙ Bộ lọc & sắp xếp**; bảng PR ẩn cột Ngày tạo, Người đặt, Ngày về dự kiến.
+- Hộp thoại trượt từ dưới lên, nút to; ô nhập cỡ chữ 16px để iPhone không tự phóng to.
+- Tổng quan có dải nhắc "📦 Có n đợt hàng đang giao tới" bấm sang Nhận hàng.

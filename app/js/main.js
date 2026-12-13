@@ -12,8 +12,9 @@ import './views-users.js';
 import './views-log.js';
 import './views-en.js';
 import './views-dashboard.js';
+import './views-receive.js';
 // Tab Tổng quan luôn đứng đầu (số 1)
-{ const d = VIEWS.dashboard; if (d) { const rest = Object.entries(VIEWS).filter(([k]) => k !== 'dashboard'); for (const k of Object.keys(VIEWS)) delete VIEWS[k]; VIEWS.dashboard = d; for (const [k, v] of rest) VIEWS[k] = v; } }
+{ const d = VIEWS.dashboard; if (d) { const rest = Object.entries(VIEWS).filter(([k]) => k !== 'dashboard'); for (const k of Object.keys(VIEWS)) delete VIEWS[k]; VIEWS.dashboard = d; const r = rest.find(([k]) => k === 'receive'); if (r) VIEWS.receive = r[1]; for (const [k, v] of rest) VIEWS[k] = v; } }
 import { LANG, setLang, langBtn, initLang, setCatalog, autoTranslate } from './i18n.js';
 
 /* ---------- Bộ đệm & đồng bộ ---------- */
@@ -103,6 +104,9 @@ async function doUpdate(full = false, silent = false) {
 function tabsFor() {
   return Object.entries(VIEWS).filter(([, v]) => !v.show || v.show()).map(([k, v]) => [k, v.title]);
 }
+// Điện thoại: phần trên của thanh đầu trang tự cuộn đi, chỉ thanh tab còn dính trên cùng
+function setTopbarH() { const t = document.querySelector('.topbar-in'); if (t) document.documentElement.style.setProperty('--tbh', t.offsetHeight + 'px'); }
+window.addEventListener('resize', setTopbarH);
 function renderChrome() {
   $('#company').textContent = CONFIG.COMPANY + ' · v' + CONFIG.APP_VERSION;
   const ob = S.outbox.length;
@@ -118,7 +122,9 @@ function renderChrome() {
   if (!$('#lang-slot').firstChild) $('#lang-slot').innerHTML = langBtn();
   const tabs = tabsFor();
   if (S.user && !tabs.some(([k]) => k === S.tab)) S.tab = 'dashboard';
-  $('#tabs').innerHTML = S.user ? tabs.map(([k, l], i) => `<button class="tab" role="tab" data-act="tab" data-tab="${k}" aria-selected="${S.tab === k}"><span class="num">${i + 1}</span>${l}</button>`).join('') : '';
+  $('#tabs').innerHTML = S.user ? tabs.map(([k, l], i) => { const n = VIEWS[k].badge ? VIEWS[k].badge() : 0; return `<button class="tab" role="tab" data-act="tab" data-tab="${k}" aria-selected="${S.tab === k}"><span class="num">${i + 1}</span>${l}${n ? ` <span class="tab-badge">${n}</span>` : ''}</button>`; }).join('') : '';
+  const act = $('#tabs .tab[aria-selected="true"]'); if (act) act.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  setTopbarH();
   const ban = DEMO ? `<div class="demo">⚠ <b>Chế độ demo</b> — dữ liệu mẫu chỉ lưu trên máy này. Điền SUPABASE_URL và SUPABASE_ANON_KEY trong <span class="mono">js/config.js</span> để dùng dữ liệu thật.</div>` : '';
   $('#banner').innerHTML = ban; $('#banner').style.display = ban ? '' : 'none';
 }
@@ -180,6 +186,7 @@ function goNext() {
 
 Object.assign(ACT, {
   lang: () => setLang(LANG === 'en' ? 'vi' : 'en', render),
+  'filt-toggle': () => { S.filtOpen = !S.filtOpen; render(); },
   tab: b => { S.backToDash = false; S.tab = b.dataset.tab; LS.set(KEY.tab, S.tab); render(); window.scrollTo(0, 0); },
   update: (b, e) => doUpdate(e.shiftKey),
   login: () => doLogin($('#lg-email').value, $('#lg-pw').value),

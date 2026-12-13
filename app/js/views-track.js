@@ -189,22 +189,25 @@ VIEWS.track = {
   title: 'Theo dõi & nhận hàng',
   html() {
     const f = S.filters;
+    const nf = ['site', 'status', 'from', 'to', 'cat', 'req', 'mine', 'late', 'buy', 'bot'].filter(k => f[k]).length;
     return `<div id="kpis"></div>
+      <div class="tr-filters ${S.filtOpen ? 'open' : ''}">
       <div class="filters">
         <input data-filter="q" value="${esc(f.q)}" placeholder="🔍 Tìm số PR, tên PR, vật tư, người đặt, NCC, PO…">
-        <select data-filter="site">${siteOptions(f.site, 'Tất cả công trường')}</select>
-        <select data-filter="status"><option value="">Tất cả trạng thái</option>${Object.entries(PR_ST).map(([k, [l]]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        <input type="date" data-filter="from" value="${esc(f.from)}" title="Tạo từ ngày" aria-label="Tạo từ ngày">
-        <input type="date" data-filter="to" value="${esc(f.to)}" title="Đến ngày" aria-label="Đến ngày">
+        <button class="btn only-m" data-act="filt-toggle">${S.filtOpen ? '▴ Thu gọn bộ lọc' : `⚙ Bộ lọc & sắp xếp${nf ? ` (${nf})` : ''}`}</button>
+        <select class="fm" data-filter="site">${siteOptions(f.site, 'Tất cả công trường')}</select>
+        <select class="fm" data-filter="status"><option value="">Tất cả trạng thái</option>${Object.entries(PR_ST).map(([k, [l]]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <input class="fm" type="date" data-filter="from" value="${esc(f.from)}" title="Tạo từ ngày" aria-label="Tạo từ ngày">
+        <input class="fm" type="date" data-filter="to" value="${esc(f.to)}" title="Đến ngày" aria-label="Đến ngày">
       </div>
-      <div class="filters f2row">
+      <div class="filters f2row fm">
         <select data-filter="cat" aria-label="Hạng mục thi công">${catFilterOptions(f.cat)}</select>
         <select data-filter="req" aria-label="Người đặt">${requesterOptions(f.req)}</select>
         <span class="small muted">Xếp theo</span>
         <select data-filter="sort" aria-label="Xếp theo">${PR_SORTS.map(([k, l]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="btn sm" data-act="track-dir" title="Đổi chiều sắp xếp">${(f.dir || -1) < 0 ? '▼ Giảm dần' : '▲ Tăng dần'}</button>
       </div>
-      <div class="filters">
+      <div class="filters fm">
         <div class="checks">
           <label><input type="checkbox" data-filter="mine" ${f.mine ? 'checked' : ''}> Đơn của tôi / công trường tôi</label>
           <label><input type="checkbox" data-filter="late" ${f.late ? 'checked' : ''}> Chỉ đơn trễ hạn</label>
@@ -216,6 +219,7 @@ VIEWS.track = {
           ${isStaff() ? '<button class="btn sm" data-act="isel-noeta" title="Tích chọn mọi vật tư còn mở chưa có ngày về trong danh sách đang lọc, rồi nhập ngày về 1 lượt ở thanh dưới">☑ Chọn vật tư chưa có ngày về</button>' : ''}
           ${isStaff() ? '<button class="btn sm" data-act="export-work" title="Danh sách việc còn mở của phòng vật tư theo bộ lọc đang xem, có cột Người phụ trách / Hạn xử lý để chia việc">⬇ Excel phân việc</button>' : ''}
         </div>
+      </div>
       </div>
       <div id="outbox"></div>
       <div id="track-table"></div>
@@ -498,7 +502,7 @@ INPUTS.push(e => {
 });
 const onFilter = debounce(() => renderParts(), 200);
 
-async function receiveDialog(id) {
+export async function receiveDialog(id) {
   const d = S.deliveries.find(x => x.id === id); if (!d) return;
   const it = S._items.get(d.item_id); const pr = it.pr;
   const needSerial = it.kind === 'tung_cai' && d.source === 'mua';

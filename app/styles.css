@@ -325,3 +325,68 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--primary-soft)}
   .dash-pr th:nth-child(3),.dash-pr td:nth-child(3),.dash-pr th:nth-child(5),.dash-pr td:nth-child(5){display:none}
   .dash-pr .ell{max-width:150px}
 }
+
+/* v3.14 — Nhận hàng (công trường) */
+.tab-badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger);color:#fff;font-size:11px;font-weight:700;margin-left:4px}
+.rcv-banner{display:block;width:100%;text-align:left;border:1px solid var(--teal);background:var(--teal-bg);color:var(--teal);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;font-size:15px;font-weight:600;cursor:pointer}
+.rcv-sec{display:flex;align-items:center;gap:8px;margin:14px 0 8px}
+.rcv-pr{margin-bottom:12px;padding:12px 14px}
+.rcv-head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.rcv-title{min-width:0}
+.rcv-row{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;padding:10px 0;border-bottom:1px dashed var(--border)}
+.rcv-row:last-child{border-bottom:0;padding-bottom:0}
+.rcv-name{font-weight:600}
+.rcv-qty{text-align:right;white-space:nowrap} .rcv-qty b{font-size:20px}
+.rcv-btns{grid-column:1/-1;display:flex;gap:8px}
+.rcv-btns .btn{flex:1}
+.btn.big{padding:11px 14px;font-size:15px}
+.btn.ok.big{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.wrap{white-space:normal;text-align:left}
+.rcv-list{margin:6px 0 12px;padding-left:20px} .rcv-list li{margin:4px 0}
+.only-m,.mlabel{display:none}
+@media (min-width:721px){ .rcv{max-width:860px} .rcv-btns{grid-column:auto;grid-row:1/3;grid-column:3} .rcv-row{grid-template-columns:1fr auto auto} .rcv-btns .btn{flex:none} }
+
+/* v3.14 — giao diện điện thoại */
+@media (max-width:720px){
+  /* đầu trang: logo + Update 1 hàng, tài khoản 1 hàng cuộn ngang; khi cuộn trang chỉ thanh tab dính trên cùng */
+  .topbar{top:calc(-1 * var(--tbh, 0px))}
+  .topbar-in{padding:8px 12px;gap:6px 8px}
+  .brand-logo{width:32px;height:32px}
+  .brand h1{font-size:15px}
+  #btn-update{padding:7px 12px}
+  .user-chip{order:3;flex:1 0 100%;min-width:0;display:flex;gap:6px;align-items:center;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+  .user-chip::-webkit-scrollbar{display:none}
+  #lang-slot{order:2}
+  .tabs{padding:0 6px;gap:0}
+  .tab{padding:11px 10px}
+  .tab .num{display:none}
+  main{padding:10px 10px 84px}
+  .card{padding:12px}
+  /* hộp thoại: trượt từ dưới lên, nút to dễ bấm */
+  .overlay{padding:0;place-items:end stretch}
+  .modal{max-height:94vh;border-radius:14px 14px 0 0}
+  .modal header{padding:12px 14px}
+  .modal .body{padding:12px 14px}
+  .modal footer{padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+  .modal footer .btn{flex:1;padding:11px 12px;font-size:15px}
+  input,select,textarea{font-size:16px}
+  /* Theo dõi: bộ lọc thu gọn */
+  .only-m{display:inline-flex}
+  .tr-filters:not(.open) .fm{display:none}
+  .pr-table th:nth-child(3),.pr-table td:nth-child(3),.pr-table th:nth-child(5),.pr-table td:nth-child(5),.pr-table th:nth-child(8),.pr-table td:nth-child(8){display:none}
+  .pr-table td[colspan]{display:table-cell}
+  /* Đặt hàng: mỗi dòng vật tư thành 1 thẻ, không phải kéo ngang */
+  .order-table{min-width:0}
+  .order-table thead{display:none}
+  .order-table,.order-table tbody{display:block}
+  .order-table tr{display:grid;grid-auto-flow:row dense;grid-template-columns:repeat(6,1fr);gap:6px 8px;padding:10px 8px;border-bottom:1px solid var(--border);align-items:end}
+  .order-table td,.order-table .c-qty,.order-table .c-unit,.order-table .c-name,.order-table .c-spec,.order-table .c-note{display:block;padding:0;border:0;min-width:0;width:auto}
+  .order-table .mlabel{display:block;font-size:11.5px;color:var(--muted);margin-bottom:2px}
+  .order-table .c-idx{grid-row:1;grid-column:1;font-weight:700}
+  .order-table .c-code{grid-row:1;grid-column:2/5;width:auto}
+  .order-table td:last-child{grid-row:1;grid-column:5/7;justify-self:end}
+  .order-table .c-name,.order-table .c-spec,.order-table .c-note,.order-table .c-st,.order-table .c-alloc{grid-column:1/-1}
+  .order-table .c-qty{grid-column:1/4} .order-table .c-unit{grid-column:4/7}
+  .order-table .c-alloc{min-width:0}
+  .order-table td input{width:100%;min-width:0}
+}

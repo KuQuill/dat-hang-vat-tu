@@ -166,7 +166,8 @@ function renderDash() {
   const drill = drillHTML(list, att, gs);
   const sth = (k, l, cls = '') => `<th class="sortable ${cls}" data-act="dash-sort" data-k="${k}"><span>${l}</span>${DS.sort === k ? `<span>${DS.dir < 0 ? ' ▼' : ' ▲'}</span>` : ''}</th>`;
   const day = v => v == null ? '—' : (v < 1 ? `${Math.round(v * 24)} giờ` : `${v.toFixed(1).replace('.', ',')} ngày`);
-  el.innerHTML = `
+  const nRcv = VIEWS.receive && VIEWS.receive.badge ? VIEWS.receive.badge() : 0;
+  el.innerHTML = `${nRcv ? `<button class="rcv-banner" data-act="goto-receive">📦 Có <b>${nRcv}</b> đợt hàng đang giao tới — bấm để nhận hàng →</button>` : ''}
     <div class="kpis dash-kpis">${CARDS.map(([k, l, , tone]) => `<button class="kpi ${DS.drill && DS.drill.t === 'card' && DS.drill.k === k ? 'active' : ''} ${tone && cnt[k] ? 'kpi-bad' : ''}" data-act="dash-card" data-k="${k}">
         <div class="v ${tone && cnt[k] ? 'late-text' : ''}">${cnt[k]}</div><div class="l">${l}</div></button>`).join('')}</div>
     <div id="dash-drill">${drill}</div>
