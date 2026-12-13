@@ -47,6 +47,7 @@ Phòng vật tư chuyển đợt sang "Đang giao" ──► Công trường b�
 
 | Màn hình | Ai dùng | Nội dung |
 |---|---|---|
+| **Tổng quan** (tab đầu, mở ngay khi đăng nhập) | Mọi người — phòng vật tư / quản lý / quản trị xem toàn công ty, công trường xem dự án của mình | Thẻ số liệu PR theo trạng thái và trễ hạn · Việc cần chú ý hôm nay (trễ, có vấn đề, sắp đến hạn chưa giao, chờ duyệt > 2 ngày) · Bảng theo dự án / hạng mục (PR mở, dòng hàng mở, % nhận đủ, PR trễ, cần hàng sớm nhất) · Kho tổng (dưới tồn tối thiểu, hết hàng) · Thời gian xử lý trung bình · Biểu đồ 8 tuần. Kỳ: đơn đang mở + 30 ngày (đổi được). **Bấm mọi con số / dòng để đi tới danh sách và chi tiết PR** (mở ở Theo dõi, có nút ← Quay lại Tổng quan) |
 | **1. Thông tin** | Mọi người | Công trường, ngày cần, địa điểm giao; thông tin cá nhân; đổi mật khẩu |
 | **2. Đặt hàng** | Công trường · Quản lý · Quản trị | Hạng mục thi công, **ngày cần có hàng**, **nơi nhận hàng + người nhận + SĐT**, diễn giải, vật tư (vật tư mới hiện **mã tự động dự kiến**) (gợi ý từ kho + **số còn trống ở kho tổng**, báo **cần mua mới**), dán từ Excel, ảnh |
 | **3. Theo dõi & nhận hàng** | Mọi người | Toàn bộ PR. **Quản lý duyệt**; phòng vật tư chia đợt, chọn nguồn kho / mua, NCC, PO, ngày về. Công trường **xác nhận nhận hàng** từng đợt |

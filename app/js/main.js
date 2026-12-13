@@ -11,6 +11,9 @@ import './pdf.js';
 import './views-users.js';
 import './views-log.js';
 import './views-en.js';
+import './views-dashboard.js';
+// Tab Tổng quan luôn đứng đầu (số 1)
+{ const d = VIEWS.dashboard; if (d) { const rest = Object.entries(VIEWS).filter(([k]) => k !== 'dashboard'); for (const k of Object.keys(VIEWS)) delete VIEWS[k]; VIEWS.dashboard = d; for (const [k, v] of rest) VIEWS[k] = v; } }
 import { LANG, setLang, langBtn, initLang, setCatalog, autoTranslate } from './i18n.js';
 
 /* ---------- Bộ đệm & đồng bộ ---------- */
@@ -114,7 +117,7 @@ function renderChrome() {
       <button class="btn sm ghost" data-act="logout" title="Đăng xuất">Đăng xuất</button>` : '';
   if (!$('#lang-slot').firstChild) $('#lang-slot').innerHTML = langBtn();
   const tabs = tabsFor();
-  if (S.user && !tabs.some(([k]) => k === S.tab)) S.tab = 'info';
+  if (S.user && !tabs.some(([k]) => k === S.tab)) S.tab = 'dashboard';
   $('#tabs').innerHTML = S.user ? tabs.map(([k, l], i) => `<button class="tab" role="tab" data-act="tab" data-tab="${k}" aria-selected="${S.tab === k}"><span class="num">${i + 1}</span>${l}</button>`).join('') : '';
   const ban = DEMO ? `<div class="demo">⚠ <b>Chế độ demo</b> — dữ liệu mẫu chỉ lưu trên máy này. Điền SUPABASE_URL và SUPABASE_ANON_KEY trong <span class="mono">js/config.js</span> để dùng dữ liệu thật.</div>` : '';
   $('#banner').innerHTML = ban; $('#banner').style.display = ban ? '' : 'none';
@@ -130,7 +133,7 @@ function render() {
   if (!S.user) { v.innerHTML = viewLogin(); return; }
   let view = VIEWS[S.tab];
   if (!view || (view.show && !view.show())) { const first = tabsFor()[0]; S.tab = first ? first[0] : 'info'; view = VIEWS[S.tab] || VIEWS.info; }
-  v.innerHTML = view.html();
+  v.innerHTML = (S.backToDash && S.tab !== 'dashboard' ? '<div class="mb-s"><button class="btn sm ghost" data-act="dash-back">← Quay lại Tổng quan</button></div>' : '') + view.html();
   if (view.after) view.after();
 }
 hooks.render = render;
@@ -162,6 +165,7 @@ async function doLogin(email, pw) {
     for (const k of ['prs', 'items', 'deliveries', 'atts']) S[k] = [];
     S.sync = { pr: null, item: null, att: null }; S.batchEdits.clear(); S.expanded.clear(); S.buySel.clear(); S.ver++;
     if (goNext()) return;
+    S.tab = 'dashboard'; LS.set(KEY.tab, S.tab);
     loadCache(); render();
     await doUpdate(true, true);
   } catch (e) { toast(isNet(e) ? 'Không kết nối được máy chủ' : (/invalid login|invalid credentials/i.test(e.message) ? 'Sai email hoặc mật khẩu' : e.message), 'err'); }
@@ -176,7 +180,7 @@ function goNext() {
 
 Object.assign(ACT, {
   lang: () => setLang(LANG === 'en' ? 'vi' : 'en', render),
-  tab: b => { S.tab = b.dataset.tab; LS.set(KEY.tab, S.tab); render(); window.scrollTo(0, 0); },
+  tab: b => { S.backToDash = false; S.tab = b.dataset.tab; LS.set(KEY.tab, S.tab); render(); window.scrollTo(0, 0); },
   update: (b, e) => doUpdate(e.shiftKey),
   login: () => doLogin($('#lg-email').value, $('#lg-pw').value),
   'demo-login': b => doLogin(b.dataset.email, 'demo'),
@@ -229,6 +233,7 @@ window.addEventListener('offline', renderChrome);
   try { S.user = await ctx.B.session(); } catch { S.user = null; }
   if (S.user && goNext()) return;
   if (S.user) loadCache();
+  if (S.user && !location.hash) { S.tab = 'dashboard'; LS.set(KEY.tab, S.tab); }
   render(); initLang();
   if (S.user) doUpdate(false, true);
 })();

@@ -297,3 +297,31 @@ th.sortable:hover{color:var(--primary)}
 #isel-bar:not(:empty){display:block;height:76px}
 .thumb figcaption select{width:100%;font-size:11.5px;padding:2px 4px;margin-top:2px}
 .thumb.old{outline:2px dashed var(--border);outline-offset:-2px}
+/* ---------- Tổng quan (dashboard) ---------- */
+.m0{margin:0} .mt-s{margin-top:6px}
+.dash-top h2{font-size:20px}
+.dash-kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.kpi.active{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.kpi.kpi-bad{border-color:var(--danger);background:var(--danger-bg)}
+.dash-mini{grid-template-columns:repeat(3,1fr);margin-bottom:6px}
+.dash-mini .v{font-size:22px}
+tr.click{cursor:pointer} tr.click:hover td{background:var(--primary-soft)}
+.dash-pr tr.late td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
+.dash-pr .ell{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.progress.w120{display:inline-block;width:120px;vertical-align:middle}
+.seg{display:inline-flex;gap:4px}
+.dash-drill{border-color:var(--primary)}
+.dash-chart{width:100%;height:auto;display:block}
+.dash-chart .grid{stroke:var(--border);stroke-width:1}
+.dash-chart .ax{fill:var(--muted);font-size:11px}
+.dash-chart .b1{fill:var(--accent)} .dash-chart .b2{fill:var(--ok)}
+.dash-legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 8px;vertical-align:-1px}
+.dash-legend .sw.b1{background:var(--accent)} .dash-legend .sw.b2{background:var(--ok)}
+@media (max-width:640px){
+  .dash-kpis{grid-template-columns:1fr 1fr}
+  .dash-mini{grid-template-columns:1fr 1fr 1fr}
+  .dash-mini .l{font-size:11px}
+  .dash-top{flex-wrap:wrap}
+  .dash-pr th:nth-child(3),.dash-pr td:nth-child(3),.dash-pr th:nth-child(5),.dash-pr td:nth-child(5){display:none}
+  .dash-pr .ell{max-width:150px}
+}

@@ -7,7 +7,7 @@ const CLOSED = ['da_ve', 'co_van_de', 'huy'];
 const canConfirm = pr => !!S.profile && (pr.requested_by === S.user.id || isStaff() || isMgr() || (S.profile.site_id && S.profile.site_id === pr.site_id));
 
 /* ---------- Gộp dữ liệu PR ---------- */
-function enrich() {
+export function enrich() {
   const t = todayISO(); const dd = D();
   const itemsBy = new Map(), attBy = new Map();
   for (const i of S.items) { if (!itemsBy.has(i.pr_id)) itemsBy.set(i.pr_id, []); itemsBy.get(i.pr_id).push(i); }
