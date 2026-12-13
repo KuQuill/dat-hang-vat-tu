@@ -238,7 +238,7 @@ export function DemoBackend() {
 
   /* ---------- Dữ liệu mẫu ---------- */
   function seed() {
-    db = { v: 6, workCats: [['CB', 'Công tác chuẩn bị, lán trại, tạm', 10], ['XD', 'Xây dựng – kết cấu', 20], ['MEP', 'Cơ điện (M&E)', 30], ['PCCC', 'Phòng cháy chữa cháy', 40], ['HT', 'Hoàn thiện', 50], ['NT', 'Nội thất', 60], ['HTKT', 'Hạ tầng kỹ thuật', 70], ['CQ', 'Cảnh quan', 80], ['TB', 'Thiết bị', 90], ['K', 'Khác', 999]].map(([code, name, sort]) => ({ code, name, sort, active: true })), sites: [], groups: [], subgroups: [], materials: [], profiles: [], stock: [], stockLog: [], assets: [], assetHistory: [],
+    db = { v: 6, workCats: [['XD', 'Kết cấu', 10, true], ['HT', 'Hoàn thiện', 20, true], ['NT', 'Nội thất', 30, true], ['MEP', 'MEP', 40, true], ['K', 'Khác', 999, true], ['CB', 'Công tác chuẩn bị, lán trại, tạm', 900, false]].map(([code, name, sort, active]) => ({ code, name, sort, active })), sites: [], groups: [], subgroups: [], materials: [], profiles: [], stock: [], stockLog: [], assets: [], assetHistory: [],
            prs: [], items: [], deliveries: [], atts: [], blobs: {}, proposals: [], lines: [], links: [], counters: {}, history: [] };
     const t = todayISO();
     db.groups = GROUPS.map(([code, name, kind, track_site, keywords, priority]) => ({ code, name, kind, track_site, keywords, priority, seq: 0, active: true }));

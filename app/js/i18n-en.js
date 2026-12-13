@@ -505,4 +505,7 @@ export default {
   'Tài khoản chưa gắn dự án / công trường. Vào': 'This account has no project / site. Go to',
   'Thông tin → Dự án / công trường của tôi': 'Info → My project / site',
   ', chọn dự án rồi bấm Lưu để xem tổng quan.': ', choose a project and click Save to see the overview.',
+  'Đã có phiên bản mới — app sẽ tự cập nhật khi bạn quay lại': 'A new version is available — the app will update when you come back',
+  'Kết cấu': 'Structure',
+  'Hoàn thiện': 'Finishing',
 };

@@ -59,7 +59,7 @@ Phòng vật tư chuyển đợt sang "Đang giao" ──► Công trường b�
 
 ### Số PR & thu hồi / sửa PR
 - Số PR tự sinh theo dự án: **`<Mã dự án>.<Hạng mục>.PR<số>.R<lần sửa>`**, vd `SSD.MEP.PR01.R1`.
-  **Hạng mục thi công** chọn ở màn hình Đặt hàng (CB, XD, MEP, PCCC, HT, NT, HTKT, CQ, TB, K… — sửa / thêm ở màn hình **Dự án**); số thứ tự đếm riêng cho từng dự án + hạng mục.
+  **Hạng mục thi công** chọn ở màn hình Đặt hàng (XD Kết cấu, HT Hoàn thiện, NT Nội thất, MEP, K Khác — sửa / thêm ở màn hình **Dự án**; các mục cũ CB, CS, PCCC, HTKT, CQ, TB đã ngừng dùng cho PR mới); số thứ tự đếm riêng cho từng dự án + hạng mục.
 - **Đặt nhầm?** Ở màn hình Theo dõi bấm **↩ Thu hồi & sửa** → PR chuyển *Đã thu hồi – đang sửa*, kế hoạch giao và hàng đang giữ ở kho được nhả ra →
   sửa ở màn hình Đặt hàng → **Gửi lại PR đã sửa** → thành bản **R2, R3…** và chờ duyệt lại.
 - **Ảnh khi sửa PR:** mở lại PR đã thu hồi thì ảnh đã gửi hiện lại trong form, đúng dòng vật tư (viền nét đứt, nhãn *đã gửi*). Bấm ✕ để gỡ, đổi dòng ở ô chọn dưới mỗi ảnh, thêm ảnh mới như bình thường. Khi **Gửi lại PR đã sửa**, ảnh giữ lại được gắn vào đúng dòng mới, ảnh đã gỡ bị xoá khỏi PR (`update_pr(..., p_keep)`; ảnh nhận hàng không bị ảnh hưởng). Xoá một dòng vật tư thì ảnh của dòng đó chuyển thành ảnh chung, không mất.

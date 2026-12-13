@@ -226,7 +226,24 @@ window.addEventListener('offline', renderChrome);
 /* ---------- Khởi động ---------- */
 (async function init() {
   readHash();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // Có phiên bản mới → service worker mới tiếp quản → tải lại trang 1 lần để dùng bản mới ngay
+    const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
+    // Đang mở hộp thoại / đang gõ thì chưa tải lại (tránh mất thao tác) — tải lại khi quay lại app
+    const busy = () => !!document.querySelector('.overlay') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+    const doReload = () => { if (!reloaded) { reloaded = true; location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadCtrl || reloaded) return;
+      if (!busy()) return doReload();
+      toast('Đã có phiên bản mới — app sẽ tự cập nhật khi bạn quay lại', '');
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') doReload(); });
+    });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+      const check = () => reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+      setInterval(check, 30 * 60e3);
+    }).catch(() => {});
+  }
   document.dispatchEvent(new Event('app:init'));
   try { ctx.B = DEMO ? DemoBackend() : SupaBackend(); }
   catch (e) { renderChrome(); $('#view').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
