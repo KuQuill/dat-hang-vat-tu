@@ -1,6 +1,6 @@
 // Sheet 5 — Đề xuất mua: Phòng vật tư gom phần "cần mua" → gửi Thu mua → Thu mua cập nhật NCC / giá / ngày về
 import { S, ctx, ACT, VIEWS, INPUTS, hooks, $, $$, esc, todayISO, fmtD, fmtDT, fmtN, numInput, parseNum, round6,
-         toast, modal, runAction, PP_ST, PR_ST, OPEN_ST, APPROVED_PR, badge, siteById, profName, isStaff, isPurch, D, khoFree, exportRows, parsePaste } from './core.js';
+         toast, modal, runAction, PP_ST, PR_ST, OPEN_ST, APPROVED_PR, procOpen, badge, siteById, profName, isStaff, isPurch, D, khoFree, exportRows, parsePaste } from './core.js';
 
 const money = v => v == null || v === '' ? '' : Number(v).toLocaleString('vi-VN') + ' ₫';
 
@@ -9,7 +9,7 @@ function buyCandidates() {
   for (const d of S.deliveries) {
     if (d.source !== 'mua' || !OPEN_ST.includes(d.status) || dd.link.has(d.id)) continue;
     const it = dd.item.get(d.item_id); if (!it) continue;
-    const pr = dd.pr.get(it.pr_id); if (!pr || !APPROVED_PR.includes(pr.status)) continue;
+    const pr = dd.pr.get(it.pr_id); if (!procOpen(pr)) continue;
     out.push({ d, it, pr, m: dd.mat.get(it.material_id) });
   }
   return out.sort((a, b) => a.m.code.localeCompare(b.m.code) || String(a.pr.need_date).localeCompare(String(b.pr.need_date)));

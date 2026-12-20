@@ -1,7 +1,7 @@
 // Sheet 3 — Theo dõi đơn hàng & nhận hàng
 import { isMgr, allocText, allocCode, S, ctx, ACT, VIEWS, INPUTS, hooks, $, $$, esc, norm, todayISO, addDays, vnDate, fmtD, fmtDT, fmtN, numInput, parseNum, round6, debounce,
          toast, modal, runAction, PR_ST, IT_ST, COND, ISSUES, RESOLUTION, PP_ST, OPEN_ST, ACTIVE_PR, badge, siteById, siteOptions, profName,
-         isStaff, D, kindOf, khoFree, stockFree, assetBusy, loadVisibleImages, imgTag, pickFiles, filesToImages, uploadImages, exportRows, exportBook, linkify } from './core.js';
+         isStaff, procOpen, canApprove, approveBlock, approvalLevel, D, kindOf, khoFree, stockFree, assetBusy, loadVisibleImages, imgTag, pickFiles, filesToImages, uploadImages, exportRows, exportBook, linkify } from './core.js';
 
 const CLOSED = ['da_ve', 'co_van_de', 'huy'];
 const canConfirm = pr => !!S.profile && (pr.requested_by === S.user.id || isStaff() || isMgr() || (S.profile.site_id && S.profile.site_id === pr.site_id));
@@ -93,7 +93,7 @@ async function exportWork() {
   const t = todayISO(), in3 = addDays(t, 3), in7 = addDays(t, 7);
   const rows = [];
   for (const p of sortPRs(applyFilters(enrich()))) {
-    if (!['da_duyet', 'da_dat', 'dang_giao', 'co_van_de'].includes(p.status)) continue;
+    if (!procOpen(p)) continue;
     for (const i of p.its) {
       if (i.status === 'huy') continue;
       const bs = i.batches.length ? i.batches.filter(b => OPEN_ST.includes(b.status) || b.status === 'co_van_de') : (OPEN_ST.includes(i.status) || !i.status ? [null] : []);
@@ -258,8 +258,7 @@ function renderParts() {
 }
 
 /* ---------- Tích chọn nhiều vật tư → nhập ngày về / NCC / PO / trạng thái 1 lượt (phòng vật tư) ---------- */
-const SEL_PR = ['da_duyet', 'da_dat', 'dang_giao', 'co_van_de'];
-const iselOK = i => isStaff() && i && i.pr && SEL_PR.includes(i.pr.status) && i.status !== 'huy'
+const iselOK = i => isStaff() && i && i.pr && procOpen(i.pr) && i.status !== 'huy'
   && (i.batches.length ? i.batches.some(b => OPEN_ST.includes(b.status)) : OPEN_ST.includes(i.status || 'cho_xu_ly'));
 function iselItems() {
   const out = [];
@@ -376,8 +375,14 @@ function receiptHTML(b, it) {
 
 function prDetailHTML(p) {
   const staff = isStaff(), mgr = isMgr();
-  const editable = staff && ['da_duyet', 'da_dat', 'dang_giao', 'co_van_de', 'da_ve'].includes(p.status);
+  // PR chờ duyệt mà phòng vật tư đã bấm "Xử lý trước khi duyệt" → mở khoá chia đợt / đặt hàng như PR đã duyệt
+  const early = p.status === 'cho_duyet' && !!p.early_at;
+  const editable = staff && (['da_duyet', 'da_dat', 'dang_giao', 'co_van_de', 'da_ve'].includes(p.status) || early);
   const owner = p.requested_by === S.user.id;
+  const started = p.its.some(i => i.batches.some(b => ['da_dat', 'dang_giao', 'da_ve', 'co_van_de'].includes(b.status)));
+  const inProposal = p.its.some(i => i.batches.some(b => D().link.has(b.id)));
+  const canDelete = (owner || staff || isMgr()) && p.status !== 'da_ve' && !started && !inProposal;
+  const block = p.status === 'cho_duyet' ? approveBlock(p) : null;
   const canCancel = (owner && ['cho_duyet', 'thu_hoi', 'tu_choi'].includes(p.status)) || (S.profile.role === 'manager' && ['cho_duyet', 'thu_hoi', 'tu_choi', 'da_duyet', 'da_dat'].includes(p.status))
     || (S.profile.role === 'admin' && !['da_ve', 'huy'].includes(p.status));
   const canRecall = (owner || mgr) && ['cho_duyet', 'tu_choi', 'da_duyet', 'da_dat'].includes(p.status)
@@ -441,21 +446,28 @@ function prDetailHTML(p) {
 
   return `<div class="toolbar mb">
       <div><b class="mono">${esc(p.pr_no)}</b>${p.title && p.title !== p.pr_no ? ` — <b>${esc(p.title)}</b>` : ''}<div class="small muted">${p.delivery_place ? `📍 Nơi nhận: ${esc(p.delivery_place)}${p.receiver_name ? ` — ${esc(p.receiver_name)}${p.receiver_phone ? ' ' + esc(p.receiver_phone) : ''}` : ''} · ` : ''}${p.note ? `📝 ${linkify(p.note)} · ` : ''}Nguồn: ${p.source === 'bot' ? 'Bot Telegram' : 'Web app'}
-        ${p.approved_by ? (p.approved_via === 'bot'
+        ${p.under_500 ? ' · <span class="badge b-green" title="Người lập PR tick: giá trị tạm tính dưới 500 USD — trưởng phòng được duyệt">≤ 500 USD</span>' : ''}
+        ${early ? ` · <span class="badge b-amber" title="Phòng vật tư đã bắt đầu đặt hàng khi PR chưa duyệt">🛒 Xử lý trước duyệt — ${esc(profName(p.early_by))} ${esc(fmtDT(p.early_at))}</span>` : ''}
+        ${p.approved_by && p.approved_via === 'auto' ? ` · <span class="badge b-blue" title="Người lập PR có quyền duyệt PR này nên PR được duyệt ngay khi gửi">⚡ Tự duyệt</span> bởi ${esc(profName(p.approved_by))} lúc ${esc(fmtDT(p.approved_at))}`
+        : p.approved_by ? (p.approved_via === 'bot'
           ? ` · <span class="badge b-blue" title="Người duyệt gõ Approve trong nhóm nội bộ, bot Meko AI duyệt trên web thay">🤖 Bot Meko AI ${p.status === 'tu_choi' ? 'từ chối' : 'duyệt'} thay ${esc(profName(p.approved_by))}</span> lúc ${esc(fmtDT(p.approved_at))}`
           : ` · ${p.status === 'tu_choi' ? 'Từ chối' : 'Duyệt'} bởi ${esc(profName(p.approved_by))} lúc ${esc(fmtDT(p.approved_at))}`) : ''}
         ${p.reject_reason ? ` · <span class="late-text">Lý do: ${esc(p.reject_reason)}</span>` : ''}</div></div>
       <span class="spacer"></span>
-      ${mgr && p.status === 'cho_duyet' ? `<button class="btn sm ok" data-act="approve" data-pr="${esc(p.pr_no)}" title="Duyệt và tự lập kế hoạch giao: lấy kho tổng trước, phần thiếu → cần mua">✅ Duyệt</button><button class="btn sm danger" data-act="reject" data-pr="${esc(p.pr_no)}">❌ Từ chối</button>` : ''}
+      ${canApprove(p) ? `<button class="btn sm ok" data-act="approve" data-pr="${esc(p.pr_no)}" title="Duyệt và tự lập kế hoạch giao: lấy kho tổng trước, phần thiếu → cần mua">✅ Duyệt</button><button class="btn sm danger" data-act="reject" data-pr="${esc(p.pr_no)}">❌ Từ chối</button>` : ''}
+      ${p.status === 'cho_duyet' && block && approvalLevel() !== 'none' ? `<span class="small muted" title="${esc(block)}">🔒 Cần PM dự án / ban giám đốc duyệt</span>` : ''}
+      ${staff && p.status === 'cho_duyet' && !early ? `<button class="btn sm" data-act="start-early" data-pr="${esc(p.pr_no)}" title="Mua / xuất kho ngay khi PR chưa được duyệt">🛒 Xử lý trước khi duyệt</button>` : ''}
       ${editable && p.status !== 'da_ve' ? `<button class="btn sm" data-act="bulk" data-pr="${esc(p.pr_no)}">Cập nhật nhanh cả phiếu…</button>` : ''}
       ${canRecall ? `<button class="btn sm" data-act="recall" data-pr="${esc(p.pr_no)}" data-id="${p.id}" title="Thu hồi để sửa khi đặt nhầm">↩ Thu hồi & sửa</button>` : ''}
       ${p.status === 'thu_hoi' && (owner || mgr) ? `<button class="btn sm primary" data-act="load-pr-edit" data-id="${p.id}">✏ Tiếp tục sửa</button>` : ''}
       <button class="btn sm" data-act="pr-pdf" data-id="${p.id}" title="Xuất phiếu đề nghị PDF để ký">⬇ Xuất PDF</button>
       ${canAddImg ? `<button class="btn sm" data-act="pr-add-img" data-pr="${esc(p.pr_no)}">📷 Thêm ảnh</button>` : ''}
       ${canCancel ? `<button class="btn sm danger" data-act="cancel" data-pr="${esc(p.pr_no)}">Huỷ phiếu</button>` : ''}
+      ${canDelete ? `<button class="btn sm danger" data-act="delete-pr" data-pr="${esc(p.pr_no)}" title="Xoá hẳn PR chưa đặt hàng (không khôi phục được)">🗑 Xoá PR</button>` : ''}
     </div>
     ${p.atts.length ? `<div class="thumbs mb">${p.atts.map(a => `<figure class="thumb">${imgTag(a.path, a.file_name || '')}
         <figcaption>${a.delivery_id ? 'Nhận hàng ' + (delNo.get(a.delivery_id) || '') : a.item_id ? 'Dòng ' + (lineOfItem.get(a.item_id) || '?') : 'Ảnh chung'} · ${esc(profName(a.uploaded_by))}</figcaption></figure>`).join('')}</div>` : ''}
+    ${early && staff ? '<p class="small mb-s late-text">⚠ PR <b>chưa được duyệt</b> — phòng vật tư đang xử lý trước. Nếu PR bị từ chối, các đợt chưa nhận tự chuyển Huỷ (hàng đã mua cần xử lý riêng).</p>' : ''}
     ${editable ? '<p class="small muted mb-s">Phòng vật tư: chọn nguồn (kho tổng / mua mới) rồi bấm <b>Lưu</b>. Hàng <b>mua mới</b>: không cần nhập ngày về ở đây — gom sang <b>Đề xuất mua</b> và nhập NCC / ngày về / PO một lần ở đó, PR tự cập nhật. Chuyển <b>Đang giao</b> khi đã xuất hàng (nút <b>Cập nhật nhanh cả phiếu…</b> đổi cả phiếu một lần) — người đặt sẽ bấm <b>Nhận hàng</b>.</p>' : ''}
     ${conf && !editable ? '<p class="small muted mb-s">Khi hàng tới công trường, bấm <b>✔ Nhận hàng</b> ở từng đợt: nhập số lượng thực nhận, đánh dấu nếu thiếu / sai chủng loại / kém chất lượng và chụp ảnh.</p>' : ''}
     <div class="table-wrap"><table class="items">
@@ -596,8 +608,26 @@ Object.assign(ACT, {
   'track-dir': () => { S.filters.dir = -(S.filters.dir || -1); hooks.render(); },
   'track-sort': b => { const f = S.filters, k = b.dataset.k; if (f.sort === k) f.dir = -(f.dir || -1); else { f.sort = k; f.dir = ['created', 'updated', 'progress'].includes(k) ? -1 : 1; } hooks.render(); },
   approve: b => runAction(() => ctx.B.approvePR(b.dataset.pr, true), `Đã duyệt ${b.dataset.pr} — đã lập kế hoạch giao`),
+  'start-early': async b => {
+    const { action } = await modal({ title: `Xử lý trước ${b.dataset.pr}?`,
+      body: `<p>PR này <b>chưa được duyệt</b>. Hệ thống lập kế hoạch giao (lấy kho tổng trước, phần thiếu → cần mua) để phòng vật tư chia đợt, xuất kho, lập đề xuất mua và đặt hàng ngay.</p>
+        <p class="small muted">PR vẫn ở trạng thái <b>Chờ duyệt</b> cho tới khi người có quyền duyệt. Nếu PR bị từ chối, các đợt chưa nhận tự chuyển Huỷ.</p>`,
+      actions: [{ label: 'Không', value: null }, { label: '🛒 Xử lý trước', value: 'ok', primary: true }] });
+    if (action === 'ok') { const pr = S.prs.find(x => x.pr_no === b.dataset.pr); if (pr) S.expanded.add(pr.id); runAction(() => ctx.B.startEarly(b.dataset.pr), `Đã mở xử lý trước duyệt cho ${b.dataset.pr}`); }
+  },
+  'delete-pr': async b => {
+    const { action } = await modal({ title: `Xoá hẳn ${b.dataset.pr}?`,
+      body: `<p>PR <b>${esc(b.dataset.pr)}</b> cùng mọi dòng hàng, kế hoạch giao và ảnh đính kèm sẽ bị <b>xoá vĩnh viễn, không khôi phục được</b>.</p>
+        <p class="small muted">Chỉ xoá được PR chưa đặt mua / chưa giao. PR đã đặt hàng thì dùng <b>Huỷ phiếu</b> để giữ lịch sử.</p>
+        <label class="f"><span>Gõ <b>XOA</b> để xác nhận</span><input id="del-ok" autocomplete="off"></label>`,
+      actions: [{ label: 'Không', value: null }, { label: '🗑 Xoá vĩnh viễn', value: 'ok', danger: true, validate: v => v.trim().toUpperCase() === 'XOA' ? null : 'Gõ XOA để xác nhận' }],
+      read: ov => $('#del-ok', ov).value });
+    if (action === 'ok') runAction(() => ctx.B.deletePR(b.dataset.pr), `Đã xoá ${b.dataset.pr}`);
+  },
   reject: async b => {
-    const { action, data } = await modal({ title: `Từ chối ${b.dataset.pr}`, body: '<label class="f">Lý do từ chối<textarea id="rj" rows="3"></textarea></label>',
+    const pr0 = S.prs.find(x => x.pr_no === b.dataset.pr);
+    const warn = pr0 && pr0.early_at ? '<p class="late-text small">⚠ Phòng vật tư đã xử lý trước PR này — các đợt chưa nhận sẽ chuyển Huỷ.</p>' : '';
+    const { action, data } = await modal({ title: `Từ chối ${b.dataset.pr}`, body: warn + '<label class="f">Lý do từ chối<textarea id="rj" rows="3"></textarea></label>',
       actions: [{ label: 'Huỷ', value: null }, { label: 'Từ chối', value: 'ok', danger: true, validate: v => v.trim() ? null : 'Cần ghi lý do từ chối' }], read: ov => $('#rj', ov).value });
     if (action === 'ok') runAction(() => ctx.B.approvePR(b.dataset.pr, false, data), `Đã từ chối ${b.dataset.pr}`);
   },

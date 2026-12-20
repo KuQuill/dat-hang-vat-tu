@@ -243,3 +243,11 @@ delete from public.sites where code like 'TEST%';
 - Theo dõi: bộ lọc thu gọn sau nút **⚙ Bộ lọc & sắp xếp**; bảng PR ẩn cột Ngày tạo, Người đặt, Ngày về dự kiến.
 - Hộp thoại trượt từ dưới lên, nút to; ô nhập cỡ chữ 16px để iPhone không tự phóng to.
 - Tổng quan có dải nhắc "📦 Có n đợt hàng đang giao tới" bấm sang Nhận hàng.
+
+### Cấp duyệt, xử lý trước duyệt, xoá PR, lưu tạm, danh mục mã (v3.15)
+- **Cấp duyệt PR** (Tài khoản → cột *Cấp duyệt PR*): *Không duyệt* · *Trưởng phòng* (duyệt PR có tick “Giá trị dưới 500 USD”) · *PM dự án* và *Ban giám đốc* (duyệt mọi PR). Quản trị vẫn duyệt tay được mọi PR.
+- Khi lập PR có ô tick **Giá trị dưới 500 USD (tạm tính)**. Người lập có quyền duyệt PR đó (trưởng phòng + có tick, PM, ban giám đốc) → PR **tự duyệt** khi gửi.
+- **🛒 Xử lý trước khi duyệt** (phòng vật tư): mở chia đợt, xuất kho, đề xuất mua, đặt hàng cho PR đang chờ duyệt. PR vẫn *Chờ duyệt*; duyệt xong lên thẳng trạng thái theo tiến độ; bị từ chối → các đợt chưa nhận chuyển Huỷ.
+- **🗑 Xoá PR**: người lập, phòng vật tư, quản lý xoá hẳn PR chưa đặt mua / chưa giao và không nằm trong đề xuất mua (gõ XOA để xác nhận). PR đã đặt hàng dùng *Huỷ phiếu*.
+- **💾 Lưu tạm**: lưu nháp PR (kể cả ảnh) lên hệ thống, mở lại ở mục *PR lưu tạm* trên mọi máy; gửi PR xong bản lưu tạm tự xoá.
+- **Kho → 🏷 Danh mục mã vật tư** (phòng vật tư): ✏ sửa tên (cảnh báo nếu tên mới khác hẳn tên cũ), 🔀 gộp mã trùng (chuyển dòng PR, đề xuất mua, tồn kho, tài sản sang mã giữ lại). Tên / mã cũ luôn được giữ, gõ tên cũ khi đặt hàng vẫn ra mã đang dùng. Migration `022_approval_levels_drafts_merge.sql`.

@@ -31,13 +31,14 @@ export function SupaBackend() {
 
     async pull(since) {
       // Mọi truy vấn không phụ thuộc nhau chạy song song trong 1 lượt (giảm số lần chờ mạng)
-      const [sites, groups, subgroups, workCats, materials, profiles, stock, assets, proposals, lines, links, prs, items, atts, prIdRows, fullDeliveries] = await Promise.all([
+      const [sites, groups, subgroups, workCats, materials, aliases, profiles, stock, assets, proposals, lines, links, prs, items, atts, prIdRows, fullDeliveries] = await Promise.all([
         all('sites', '*', q => q.order('code')),
         all('material_groups', '*', q => q.order('priority')),
         all('material_subgroups', '*', q => q.order('name')),
         all('work_categories', '*', q => q.order('sort')),
-        all('materials', 'id,code,name,spec,unit,group_code,subgroup_id,image_path,is_new,active,name_en,spec_en,thickness,kind,coat_code', q => q.order('code'), 2),
-        all('profiles', 'id,email,full_name,phone,role,site_id,active', q => q.order('full_name')),
+        all('materials', 'id,code,name,spec,unit,group_code,subgroup_id,image_path,is_new,active,name_en,spec_en,thickness,kind,coat_code,merged_into', q => q.order('code'), 2),
+        all('material_aliases', '*', q => q.order('changed_at')),
+        all('profiles', 'id,email,full_name,phone,role,site_id,active,approval_level', q => q.order('full_name')),
         all('stock', '*', q => q.order('id'), 2),
         all('assets', '*', q => q.order('asset_code')),
         all('purchase_proposals', '*', q => q.order('created_at', { ascending: false })),
@@ -67,7 +68,7 @@ export function SupaBackend() {
           deliveries = deliveries.concat(await all('pr_deliveries', '*', q => q.in('item_id', chunk)));
         }
       }
-      return { sites, groups, subgroups, workCats, materials, profiles, stock, assets, proposals, lines, links, prs, items, atts, deliveries, changedItems, changedPrs, prIds, full: !since.pr };
+      return { sites, groups, subgroups, workCats, materials, aliases, profiles, stock, assets, proposals, lines, links, prs, items, atts, deliveries, changedItems, changedPrs, prIds, full: !since.pr };
     },
     async assetHistory(id) {
       const { data, error } = await sb.from('asset_history').select('*').eq('asset_id', id).order('created_at', { ascending: false }).limit(200);
@@ -98,11 +99,11 @@ export function SupaBackend() {
 
     createPR: p => rpc('create_pr', { p_site_code: p.site_code, p_category: p.category, p_need_date: p.need_date, p_items: p.items, p_title: p.title || null,
                                       p_note: p.note || null, p_delivery_place: p.delivery_place || null, p_attachments: p.attachments || null,
-                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null, p_seq: p.pr_seq || null }),
+                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null, p_seq: p.pr_seq || null, p_under_500: !!p.under_500 }),
     prNextSeq: (site, cat) => rpc('pr_next_seq', { p_site_code: site, p_category: cat }),
     updatePR: (pr, p) => rpc('update_pr', { p_pr: pr, p_need_date: p.need_date, p_items: p.items, p_title: p.title || null,
                                       p_note: p.note || null, p_delivery_place: p.delivery_place || null, p_attachments: p.attachments || null,
-                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null, p_keep: p.keep || null }),
+                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null, p_keep: p.keep || null, p_under_500: !!p.under_500 }),
     upsertWorkCategory: w => rpc('upsert_work_category', { p_code: w.code, p_name: w.name, p_sort: w.sort ?? 100, p_active: w.active !== false }),
     recallPR: (pr, reason) => rpc('recall_pr', { p_pr: pr, p_reason: reason || null }),
     setTranslations: (items, force = false) => rpc('set_translations', { p_items: items, p_force: force }),
@@ -112,6 +113,31 @@ export function SupaBackend() {
     addAttachments: (pr, files) => rpc('add_attachments', { p_pr: pr, p_files: files }),
     approvePR: (pr, ok, reason) => rpc('approve_pr', { p_pr: pr, p_ok: ok, p_reason: reason || null }),
     cancelPR: (pr, reason) => rpc('cancel_pr', { p_pr: pr, p_reason: reason || null }),
+    startEarly: pr => rpc('start_early', { p_pr: pr }),
+    async deletePR(pr) {
+      const r = await rpc('delete_pr', { p_pr: pr });
+      if (r && r.paths && r.paths.length) await sb.storage.from(BUCKET).remove(r.paths).catch(() => {});  // ảnh mồ côi không chặn việc xoá
+      return r;
+    },
+    setApprovalLevel: (id, level) => rpc('set_approval_level', { p_id: id, p_level: level }),
+    renameMaterial: (id, f) => rpc('rename_material', { p_id: id, p_name: f.name, p_spec: f.spec || null, p_unit: f.unit }),
+    mergeMaterial: (from, into) => rpc('merge_material', { p_from: from, p_into: into }),
+    async listDrafts() {
+      const { data, error } = await sb.from('pr_drafts').select('*').order('updated_at', { ascending: false });
+      if (error) throw toErr(error); return data || [];
+    },
+    async saveDraft(d) {
+      const row = { title: d.title || null, site_code: d.site_code || null, data: d.data, updated_at: new Date().toISOString() };
+      if (d.id) {   // bản đã bị xoá ở máy khác → lưu thành bản mới
+        const { data, error } = await sb.from('pr_drafts').update(row).eq('id', d.id).select().maybeSingle();
+        if (error) throw toErr(error); if (data) return data;
+      }
+      const { data, error } = await sb.from('pr_drafts').insert(row).select().single(); if (error) throw toErr(error); return data;
+    },
+    async deleteDraft(id, paths) {
+      const { error } = await sb.from('pr_drafts').delete().eq('id', id); if (error) throw toErr(error);
+      if (paths && paths.length) await sb.storage.from(BUCKET).remove(paths).catch(() => {});
+    },
     saveDeliveries: (item, batches) => rpc('save_deliveries', { p_item: item, p_batches: batches }),
     updateItems: (pr, line, f) => rpc('update_items', { p_pr: pr, p_line: line, p_status: f.status || null, p_eta: f.eta || null, p_supplier: f.supplier || null, p_po: f.po || null }),
     confirmReceipt: (id, f) => rpc('confirm_receipt', { p_delivery: id, p_qty: f.qty, p_issues: f.issues || [], p_note: f.note || null, p_date: f.date || null, p_serials: f.serials || null }),
@@ -135,7 +161,7 @@ export function SupaBackend() {
     // Trang /congnhan: chỉ cần dự án + tài khoản (không tải PR / kho)
     async basics() {
       const [sites, profiles] = await Promise.all([all('sites', '*', q => q.order('code')),
-        all('profiles', 'id,email,full_name,phone,role,site_id,active', q => q.order('full_name'))]);
+        all('profiles', 'id,email,full_name,phone,role,site_id,active,approval_level', q => q.order('full_name'))]);
       return { sites, profiles };
     },
     listWorkers: () => all('workers', '*', q => q.order('code')),

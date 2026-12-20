@@ -2,7 +2,7 @@
 import { tr } from './i18n.js';
 import { S, ctx, ACT, VIEWS, INPUTS, KEY, LS, IDB, DEMO, CONFIG, hooks, $, $$, esc, norm, uid, todayISO, fmtD, fmtDT, fmtN, parseNum, isNet, debounce,
          toast, modal, confirmBox, ROLE, siteByCode, siteById, siteOptions, groupOptions, matchMaterials, MATCH, khoFree, kindOf, D,
-         filesToImages, pickFiles, uploadImages, MAX_IMG_PER_PR, parsePaste, canOrder, allocText, allocSum, allocCode, parseAllocText, imgTag, loadVisibleImages } from './core.js';
+         filesToImages, pickFiles, uploadImages, MAX_IMG_PER_PR, parsePaste, canOrder, allocText, allocSum, allocCode, parseAllocText, imgTag, loadVisibleImages, selfApproves, approvalLevel } from './core.js';
 
 /* ---------- Nháp ---------- */
 const newRow = () => ({ key: uid(), name: '', spec: '', unit: '', qty: '', note: '', group: '', material_id: null, code: null, force_new: false, alloc: [] });
@@ -17,6 +17,7 @@ function loadDraft() {
   S.draft = d && Array.isArray(d.rows) ? d : { title: '', site_code: '', category: '', need_date: '', delivery_place: '', receiver_name: '', receiver_phone: '', note: '', rows: [], editing: null };
   for (const k of ['title', 'category', 'delivery_place', 'receiver_name', 'receiver_phone']) if (S.draft[k] == null) S.draft[k] = '';
   if (S.draft.editing === undefined) S.draft.editing = null;
+  S.draft.under_500 = !!S.draft.under_500; if (S.draft.server_id === undefined) S.draft.server_id = null;
   if (!S.draft.rows.length) S.draft.rows = [newRow(), newRow(), newRow()];
 }
 const saveDraft = debounce(() => LS.set(KEY.draft, S.draft), 300);
@@ -25,7 +26,7 @@ const imgURL = im => im.blob ? (im._url || (im._url = URL.createObjectURL(im.blo
 document.addEventListener('app:init', async () => {
   loadDraft();
   const imgs = await IDB.get(KEY.draftImgs);
-  if (Array.isArray(imgs)) S.draftImages = imgs.filter(im => im && (im.blob || (im.att_id && im.path)));
+  if (Array.isArray(imgs)) S.draftImages = imgs.filter(im => im && (im.blob || im.path));
 });
 document.addEventListener('app:before-render', () => hideAC());
 
@@ -161,11 +162,12 @@ function draftThumbsHTML() {
 VIEWS.order = {
   title: 'Đặt hàng',
   show: () => canOrder(),
-  after() { if (S.draftImages.some(im => im.att_id)) loadVisibleImages(); },
+  after() { if (S.draftImages.some(im => !im.blob && im.path)) loadVisibleImages(); if (!S.draft.editing && S.serverDrafts == null) loadServerDrafts(); },
   html() {
     const d = S.draft; const s = siteByCode(d.site_code);
     const ed = d.editing;
-    return `<section class="card mb">
+    return `${ed ? '' : serverDraftsHTML()}<section class="card mb">
+        ${d.server_id ? `<div class="edit-banner">💾 Đang mở bản <b>lưu tạm</b>${d.server_saved ? ` (lưu lúc ${esc(fmtDT(d.server_saved))})` : ''} — bấm <b>Lưu tạm</b> để cập nhật bản này, hoặc gửi PR khi xong. <button class="btn sm" data-act="draft-detach">Tách thành bản mới</button></div>` : ''}
         ${ed ? `<div class="edit-banner">✏ Đang sửa <b class="mono">${esc(ed.pr_no)}</b> — gửi lại sẽ thành <b class="mono">${esc(ed.base_no)}.R${ed.revision + 1}</b> và chờ duyệt lại.
           <button class="btn sm" data-act="cancel-edit">Huỷ sửa</button></div>` : ''}
         <div class="form">
@@ -175,6 +177,7 @@ VIEWS.order = {
           <label class="f"><span class="req">Người nhận hàng</span><input data-h="receiver_name" value="${esc(d.receiver_name)}" placeholder="Họ tên người nhận"></label>
           <label class="f"><span class="req">SĐT người nhận</span><input data-h="receiver_phone" value="${esc(d.receiver_phone)}" inputmode="tel" placeholder="vd: 0901 234 567"></label>
           <label class="f full">Diễn giải (không bắt buộc)<input data-h="title" value="${esc(d.title)}" maxlength="200" placeholder="vd: Ống cấp nước tầng 3"></label>
+          <label class="f full chk u500"><input type="checkbox" data-h="under_500" ${d.under_500 ? 'checked' : ''}> <span><b>Giá trị dưới 500 USD</b> (tạm tính) — PR có tick: trưởng phòng được duyệt; không tick: cần PM dự án / ban giám đốc duyệt.${selfApproves(d.under_500) ? ' <span class="badge b-blue">⚡ Bạn có quyền duyệt PR này — gửi là tự duyệt</span>' : ''}</span></label>
         </div>
         <div class="prcode mt" id="pr-code">${prCodeHTML()}</div>
         ${isWS() ? `<div class="ws-note mt">🏭 <b>Đặt hàng cho xưởng</b> — mỗi dòng bấm <b>＋ Chọn dự án</b> để chia số lượng cho các dự án sẽ dùng (có thể nhiều dự án). Phần chưa chia được tính là <i>dự phòng xưởng</i>.${allocSummaryHTML()}</div>` : ''}
@@ -199,7 +202,8 @@ VIEWS.order = {
         <div id="draft-thumbs">${draftThumbsHTML()}</div>
       </section>
       <div class="toolbar mt">
-        <span class="small muted">Nháp (kể cả ảnh) tự lưu trên máy. Phần kho tổng không đủ sẽ được phòng vật tư lập đề xuất mua.</span><span class="spacer"></span>
+        <span class="small muted">Nháp (kể cả ảnh) tự lưu trên máy này. Bấm <b>💾 Lưu tạm</b> để lưu lên hệ thống, mở lại được trên máy khác. Phần kho tổng không đủ sẽ được phòng vật tư lập đề xuất mua.</span><span class="spacer"></span>
+        ${d.editing ? '' : '<button class="btn" data-act="draft-save" id="btn-draft">💾 Lưu tạm</button>'}
         <button class="btn primary" data-act="submit" id="btn-submit">${d.editing ? 'Gửi lại PR đã sửa' : 'Gửi đơn hàng (PR)'}</button>
       </div>`;
   },
@@ -280,7 +284,8 @@ INPUTS.push(e => {
     return true;
   }
   if (t.dataset.h) {
-    S.draft[t.dataset.h] = t.value; saveDraft();
+    S.draft[t.dataset.h] = t.type === 'checkbox' ? t.checked : t.value; saveDraft();
+    if (t.dataset.h === 'under_500') { const b = t.closest('label').querySelector('.badge'); const on = selfApproves(t.checked); if (on && !b) t.nextElementSibling.insertAdjacentHTML('beforeend', ' <span class="badge b-blue">⚡ Bạn có quyền duyệt PR này — gửi là tự duyệt</span>'); else if (!on && b) b.remove(); }
     if (t.dataset.h === 'site_code' && e.type === 'change') hooks.render();
     if (t.dataset.h === 'category') { S.draft.pr_seq = ''; saveDraft(); refreshPrCode(); }
     if (t.dataset.h === 'pr_seq') { const h = $('#pr-seq-hint'); if (h) h.innerHTML = prSeqHint(); }
@@ -373,6 +378,7 @@ async function submitOrder() {
 
   const payload = {
     pr_seq: !d.editing && seqTxt ? +seqTxt : null,
+    under_500: !!d.under_500,
     title: d.title.trim(), site_code: d.site_code, category: d.category, need_date: d.need_date, note: d.note, delivery_place: d.delivery_place.trim(), receiver_name: d.receiver_name.trim(), receiver_phone: d.receiver_phone.trim(),
     items: rows.map(r => Object.assign(r.material_id
       ? { material_id: r.material_id, qty: parseNum(r.qty), unit: r.unit.trim() || null, note: r.note.trim() || null }
@@ -383,17 +389,20 @@ async function submitOrder() {
   const lineOf = im => (im.row ? (rows.findIndex(r => r.key === im.row) + 1) || null : null);
   const all = S.draftImages.map(im => (im.row && !rows.some(r => r.key === im.row) ? { ...im, row: null } : im));
   const imgs = all.filter(im => im.blob);
+  const saved = all.filter(im => !im.blob && !im.att_id && im.path);   // ảnh đã tải lên khi Lưu tạm
+  const draftId = d.server_id;
   if (d.editing) payload.keep = all.filter(im => im.att_id).map(im => ({ id: im.att_id, line: lineOf(im) }));
   const btn = $('#btn-submit'); if (btn) { btn.disabled = true; btn.textContent = imgs.length ? 'Đang tải ảnh và gửi…' : 'Đang gửi…'; }
   try {
-    payload.attachments = await uploadImages(imgs, im => ({ line: lineOf(im) }));
+    payload.attachments = (await uploadImages(imgs, im => ({ line: lineOf(im) }))).concat(saved.map(im => ({ path: im.path, name: im.name, line: lineOf(im) })));
     const res = d.editing ? await ctx.B.updatePR(d.editing.pr_no, payload) : await ctx.B.createPR(payload);
     await clearDraftAfterSend();
+    if (draftId) { await ctx.B.deleteDraft(draftId).catch(() => {}); S.serverDrafts = null; }
     await hooks.pull().catch(() => {});
     hooks.render();
     const { action } = await modal({
-      title: `✅ Đã ${wasEdit ? 'gửi lại' : 'tạo'} ${res.pr_no} — Chờ duyệt`,
-      body: `<p>${res.title && res.title !== res.pr_no ? `<b>${esc(res.title)}</b><br>` : ''}Dự án <b>${esc(res.site)}</b> · cần ngày <b>${esc(fmtD(res.need_date))}</b>${res.images ? ` · ${res.images} ảnh` : ''}</p>
+      title: `✅ Đã ${wasEdit ? 'gửi lại' : 'tạo'} ${res.pr_no} — ${res.status && res.status !== 'cho_duyet' ? 'Đã tự duyệt' : 'Chờ duyệt'}`,
+      body: `${res.status && res.status !== 'cho_duyet' ? '<p class="ok-text">⚡ Bạn có quyền duyệt PR này nên PR đã được duyệt ngay — phòng vật tư xử lý luôn.</p>' : ''}<p>${res.title && res.title !== res.pr_no ? `<b>${esc(res.title)}</b><br>` : ''}Dự án <b>${esc(res.site)}</b> · cần ngày <b>${esc(fmtD(res.need_date))}</b>${res.images ? ` · ${res.images} ảnh` : ''}</p>
         <div class="table-wrap"><table><thead><tr><th>#</th><th>Mã</th><th>Vật tư</th><th class="right">SL</th><th>ĐVT</th><th>Kho tổng</th></tr></thead><tbody>
         ${res.items.map(it => { const free = khoFree(it.id); return `<tr><td>${it.line}</td><td class="mono nowrap">${it.created ? '🆕 ' : ''}${esc(it.code)}</td>
           <td>${esc(it.name)}${it.input_name && norm(it.input_name) !== norm(it.name) && !it.created ? `<div class="small muted">bạn gõ: “${esc(it.input_name)}”</div>` : ''}</td>
@@ -451,7 +460,7 @@ async function allocDialog(key) {
   const n = $('.ws-note'); if (n) { const old = $('.ws-note .mt-s'); if (old) old.remove(); n.insertAdjacentHTML('beforeend', allocSummaryHTML()); }
 }
 async function clearDraftAfterSend() {
-  S.draft.rows = [newRow(), newRow(), newRow()]; S.draft.note = ''; S.draft.title = ''; S.draft.pr_seq = ''; nextSeq = { key: '', n: null }; S.draft.editing = null; LS.set(KEY.draft, S.draft);
+  S.draft.rows = [newRow(), newRow(), newRow()]; S.draft.note = ''; S.draft.title = ''; S.draft.pr_seq = ''; nextSeq = { key: '', n: null }; S.draft.editing = null; S.draft.under_500 = false; S.draft.server_id = null; S.draft.server_saved = null; LS.set(KEY.draft, S.draft);
   S.draftImages.forEach(im => im._url && URL.revokeObjectURL(im._url)); S.draftImages = []; await IDB.del(KEY.draftImgs);
 }
 
@@ -529,6 +538,54 @@ function prCodePreview() {
   for (const p of S.prs) { const b = (p.base_no || '').toUpperCase(); if (b.startsWith(prefix)) n = Math.max(n, parseInt(b.slice(prefix.length), 10) || 0); }
   return `${s.code}.${d.category}.PR${String(n + 1).padStart(2, '0')}.R1 (dự kiến)`;
 }
+/* ---------- Lưu tạm trên hệ thống (bảng pr_drafts — mỗi người chỉ thấy bản của mình) ---------- */
+async function loadServerDrafts() {
+  if (!ctx.B.listDrafts) { S.serverDrafts = []; return; }
+  S.serverDrafts = [];   // tránh gọi lặp khi đang tải
+  try { S.serverDrafts = await ctx.B.listDrafts(); } catch (e) { S.serverDrafts = []; console.warn(e); return; }
+  const el = $('#srv-drafts'); if (el) el.outerHTML = serverDraftsHTML(); else if (S.serverDrafts.length && S.tab === 'order') hooks.render();
+}
+function serverDraftsHTML() {
+  const ds = S.serverDrafts || []; if (!ds.length) return '<div id="srv-drafts"></div>';
+  return `<section class="card mb" id="srv-drafts"><div class="toolbar"><h3>💾 PR lưu tạm (${ds.length})</h3><span class="small muted">Bản nháp đã lưu lên hệ thống — chỉ bạn thấy.</span></div>
+    <div class="draft-list">${ds.map(x => { const dd = x.data && x.data.draft || {}; const n = (dd.rows || []).filter(r => (r.name || '').trim()).length; const ni = (x.data && x.data.images || []).length;
+      return `<div class="draft-item ${S.draft.server_id === x.id ? 'cur' : ''}"><div><b>${esc(x.title || dd.title || '(chưa có diễn giải)')}</b>
+        <div class="small muted">${esc(x.site_code || dd.site_code || '—')}${dd.category ? ' · ' + esc(dd.category) : ''} · ${n} dòng${ni ? ` · ${ni} ảnh` : ''}${dd.under_500 ? ' · ≤ 500 USD' : ''} · lưu ${esc(fmtDT(x.updated_at))}</div></div>
+        <span class="spacer"></span><button class="btn sm primary" data-act="draft-open" data-id="${x.id}">Mở</button><button class="btn sm danger" data-act="draft-del" data-id="${x.id}">Xoá</button></div>`; }).join('')}</div></section>`;
+}
+const draftHasContent = () => S.draft.rows.some(r => (r.name || '').trim() || r.material_id) || S.draftImages.length;
+async function saveServerDraft() {
+  const d = S.draft;
+  if (!draftHasContent() && !d.title.trim()) return toast('Nháp đang trống — nhập vật tư trước khi lưu tạm', 'err');
+  const btn = $('#btn-draft'); if (btn) { btn.disabled = true; btn.textContent = 'Đang lưu…'; }
+  try {
+    // ảnh mới chụp → tải lên kho ảnh để mở lại được ở máy khác
+    const fresh = S.draftImages.filter(im => im.blob);
+    if (fresh.length) {
+      const up = await uploadImages(fresh);
+      fresh.forEach((im, k) => { im.path = up[k].path; if (im._url) URL.revokeObjectURL(im._url); delete im._url; delete im.blob; });
+      saveDraftImages();
+    }
+    const { editing, server_id, server_saved, ...draft } = d;
+    const row = await ctx.B.saveDraft({ id: d.server_id, title: d.title.trim() || null, site_code: d.site_code || null,
+      data: { draft, images: S.draftImages.filter(im => im.path && !im.att_id).map(im => ({ row: im.row, name: im.name, path: im.path })) } });
+    d.server_id = row.id; d.server_saved = row.updated_at; LS.set(KEY.draft, d);
+    S.serverDrafts = null; toast('Đã lưu tạm lên hệ thống — mở lại ở mục “PR lưu tạm”', 'ok'); hooks.render();
+  } catch (e) { toast('Không lưu tạm được: ' + e.message, 'err'); if (btn) { btn.disabled = false; btn.textContent = '💾 Lưu tạm'; } }
+}
+async function openServerDraft(id) {
+  const x = (S.serverDrafts || []).find(y => y.id === id); if (!x) return;
+  if (S.draft.server_id !== id && draftHasContent() && !(await confirmBox('Mở bản lưu tạm?', '<p>Nháp đang nhập trên máy sẽ được thay bằng bản lưu tạm này. Nếu cần giữ nháp hiện tại, bấm <b>Không</b> rồi <b>💾 Lưu tạm</b> trước.</p>', 'Mở bản lưu tạm'))) return;
+  const dd = (x.data && x.data.draft) || {};
+  S.draft = Object.assign({ title: '', site_code: '', category: '', need_date: '', delivery_place: '', receiver_name: '', receiver_phone: '', note: '', rows: [], under_500: false }, dd,
+    { editing: null, server_id: x.id, server_saved: x.updated_at });
+  if (!Array.isArray(S.draft.rows) || !S.draft.rows.length) S.draft.rows = [newRow()];
+  if (S.draft.need_date && S.draft.need_date < todayISO()) S.draft.need_date = '';
+  S.draftImages.forEach(im => im._url && URL.revokeObjectURL(im._url));
+  S.draftImages = ((x.data && x.data.images) || []).map(im => ({ id: uid(), row: im.row || null, name: im.name || 'anh.jpg', path: im.path }));
+  nextSeq = { key: '', n: null }; saveDraftImages(); LS.set(KEY.draft, S.draft); hooks.render(); window.scrollTo(0, 0);
+  toast('Đã mở bản lưu tạm', 'ok');
+}
 // Nạp PR (đã thu hồi) vào form để sửa
 function loadPRForEdit(prId) {
   const pr = S.prs.find(x => x.id === prId); if (!pr) return toast('Không tìm thấy PR', 'err');
@@ -572,6 +629,19 @@ Object.assign(ACT, {
   'pick-best': b => pickMaterial(b.dataset.key, b.dataset.id),
   'force-new': b => { const r = S.draft.rows.find(x => x.key === b.dataset.key); if (r) { r.force_new = true; saveDraft(); refreshRowStatus(r.key); refreshCodes(); } },
   submit: () => submitOrder(),
+  'draft-save': () => saveServerDraft(),
+  'draft-open': b => openServerDraft(b.dataset.id),
+  'draft-detach': () => { S.draft.server_id = null; S.draft.server_saved = null; LS.set(KEY.draft, S.draft); hooks.render(); toast('Nháp này sẽ lưu thành bản mới khi bấm Lưu tạm'); },
+  'draft-del': async b => {
+    const x = (S.serverDrafts || []).find(y => y.id === b.dataset.id); if (!x) return;
+    if (!(await confirmBox('Xoá bản lưu tạm?', `<p>Bản lưu tạm <b>${esc(x.title || (x.data && x.data.draft && x.data.draft.title) || '(chưa có diễn giải)')}</b> sẽ bị xoá vĩnh viễn, không khôi phục được.</p>`, 'Xoá', true))) return;
+    try {
+      const keep = new Set(S.draft.server_id === x.id ? S.draftImages.map(im => im.path) : []);
+      await ctx.B.deleteDraft(x.id, ((x.data && x.data.images) || []).map(im => im.path).filter(p => p && !keep.has(p)));
+      if (S.draft.server_id === x.id) { S.draft.server_id = null; S.draft.server_saved = null; LS.set(KEY.draft, S.draft); }
+      S.serverDrafts = S.serverDrafts.filter(y => y.id !== x.id); hooks.render(); toast('Đã xoá bản lưu tạm', 'ok');
+    } catch (e) { toast('Không xoá được: ' + e.message, 'err'); }
+  },
   alloc: b => allocDialog(b.dataset.key),
   'ob-edit': async b => {
     const o = S.outbox.find(x => x.id === b.dataset.id); if (!o) return;

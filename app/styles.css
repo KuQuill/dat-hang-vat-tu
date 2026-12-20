@@ -390,3 +390,20 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--primary-soft)}
   .order-table .c-alloc{min-width:0}
   .order-table td input{width:100%;min-width:0}
 }
+
+/* ---------- v3.15: tick dưới 500 USD, PR lưu tạm, danh mục mã vật tư ---------- */
+.f.chk{display:flex;flex-direction:row;align-items:flex-start;gap:8px;font-weight:normal;background:var(--ok-bg);padding:8px 10px;border-radius:8px}
+.f.chk input{width:auto;margin-top:3px;flex:0 0 auto}
+.draft-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.draft-item{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line,#ddd);border-radius:8px}
+.draft-item.cur{border-color:var(--info);background:var(--info-bg)}
+.cat-table .old-names{margin-top:2px}
+.cat-table tr.dup-row td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+.merge-from{padding:8px 10px;border-radius:8px;background:var(--danger-bg)}
+.merge-list{max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.merge-opt{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px;cursor:pointer;font-weight:normal}
+.merge-opt input{width:auto;margin-top:3px}
+.merge-opt:has(input:checked){border-color:var(--ok);background:var(--ok-bg)}
+.merge-sum{padding:8px 10px;border-radius:8px;background:var(--warn-bg)}
+.merge-sum label{font-weight:normal;display:flex;gap:6px;align-items:flex-start}
+.merge-sum input{width:auto}

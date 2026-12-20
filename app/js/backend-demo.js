@@ -1,6 +1,6 @@
 // Chế độ demo: dữ liệu mẫu lưu trên máy, mô phỏng đúng các hàm Supabase (001_init.sql)
 import { KEY, LS, S, uid, norm, todayISO, addDays, fmtD, fmtN, round6, parseNum, matchMaterials, MATCH,
-         compressImage, blobToDataURL, toast, OPEN_ST, USABLE, APPROVED_PR } from './core.js';
+         compressImage, blobToDataURL, toast, OPEN_ST, USABLE, APPROVED_PR, procOpen } from './core.js';
 
 const GROUPS = [
   ['CG', 'Cơ giới', 'tung_cai', true, ['xe dao', 'xe cuoc', 'may xuc', 'may dao', 'xe ui', 'xe lu', 'xe cau', 'can cau', 'xe tai', 'xe nang', 'xe ben'], 10],
@@ -23,7 +23,7 @@ export function DemoBackend() {
   /* ---------- Hàm nội bộ (tương ứng schema app.*) ---------- */
   const me = () => db.profiles.find(p => p.id === LS.get(KEY.demouser) && p.active);
   const req = roles => { const u = me(); if (!u) fail('Bạn chưa đăng nhập'); if (!roles.includes(u.role)) fail('Bạn không có quyền thực hiện thao tác này'); return u; };
-  const mat = id => db.materials.find(m => m.id === id);
+  const mat = id => { const m = db.materials.find(x => x.id === id); return m && m.merged_into ? mat(m.merged_into) : m; };   // mã đã gộp → mã giữ lại
   const grp = code => db.groups.find(g => g.code === code);
   const kindOf = mid => (grp((mat(mid) || {}).group_code) || {}).kind || 'so_luong';
   const log = (prId, itemId, user, field, o, n) => db.history.push({ pr_id: prId, item_id: itemId, changed_by: user, field, old_value: o, new_value: n, created_at: now() });
@@ -95,7 +95,7 @@ export function DemoBackend() {
       const qty = Number(it.qty); if (!(qty > 0)) fail(`Dòng ${i + 1}: số lượng phải lớn hơn 0`);
       let m;
       if (it.material_id) m = { ...(mat(it.material_id) || fail(`Dòng ${i + 1}: vật tư không tồn tại`)), created: false };
-      else if (it.code) m = { ...(db.materials.find(x => x.code.toUpperCase() === it.code.toUpperCase()) || fail(`Dòng ${i + 1}: không có mã ${it.code}`)), created: false };
+      else if (it.code) m = { ...(mat((db.materials.find(x => x.code.toUpperCase() === it.code.toUpperCase()) || fail(`Dòng ${i + 1}: không có mã ${it.code}`)).id)), created: false };
       else m = findOrCreate(u, it, via);
       const unit = (it.unit || '').trim() || m.unit;
       const alloc = parseAlloc(pr, i + 1, qty, it.alloc);
@@ -178,6 +178,28 @@ export function DemoBackend() {
     i.updated_at = now();
     const pr = db.prs.find(p => p.id === i.pr_id); if (pr) pr.updated_at = now();
   }
+  // Cấp duyệt — giống app.approve_block trên máy chủ (null = được duyệt)
+  function approveBlock(u, pr, auto) {
+    const lv = u.approval_level || 'none';
+    if (lv === 'pm' || lv === 'bgd') return null;
+    if (lv === 'truong_phong') return pr.under_500 ? null : auto ? 'auto' : 'PR không tick "Giá trị dưới 500 USD" — cần PM dự án hoặc ban giám đốc duyệt';
+    if (u.role === 'admin' && !auto) return null;
+    return 'Bạn không có quyền duyệt PR';
+  }
+  function doApprove(u, pr, ok, reason, via) {
+    if (pr.status !== 'cho_duyet') fail('Phiếu không ở trạng thái chờ duyệt');
+    const b = approveBlock(u, pr, via === 'auto'); if (b) fail(b);
+    if (!ok && !String(reason || '').trim()) fail('Cần ghi lý do từ chối');
+    log(pr.id, null, u.id, 'status', pr.status, ok ? 'da_duyet' : 'tu_choi');
+    Object.assign(pr, { status: ok ? 'da_duyet' : 'tu_choi', approved_by: u.id, approved_at: now(), approved_via: via, reject_reason: ok ? null : reason.trim(), updated_at: now() });
+    if (ok) { planDeliveries(pr); recalcPR(pr, u); }
+    else for (const it of db.items.filter(i => i.pr_id === pr.id)) {   // PR đã xử lý trước bị từ chối → huỷ các đợt chưa nhận
+      const ds = db.deliveries.filter(d => d.item_id === it.id && OPEN_ST.includes(d.status));
+      for (const d of ds) { d.status = 'huy'; db.links = db.links.filter(l => l.delivery_id !== d.id); }
+      if (ds.length) recalcItem(it);
+    }
+  }
+  const autoApprove = (u, pr) => { if (!approveBlock(u, pr, true)) doApprove(u, pr, true, null, 'auto'); return pr.status; };
   function recalcPR(pr, u) {
     if (!['da_duyet', 'da_dat', 'dang_giao', 'co_van_de', 'da_ve'].includes(pr.status)) return;
     const its = db.items.filter(i => i.pr_id === pr.id && i.status !== 'huy'); const c = s => its.filter(i => i.status === s).length;
@@ -238,7 +260,7 @@ export function DemoBackend() {
 
   /* ---------- Dữ liệu mẫu ---------- */
   function seed() {
-    db = { v: 6, workCats: [['XD', 'Kết cấu', 10, true], ['HT', 'Hoàn thiện', 20, true], ['NT', 'Nội thất', 30, true], ['MEP', 'MEP', 40, true], ['K', 'Khác', 999, true], ['CB', 'Công tác chuẩn bị, lán trại, tạm', 900, false]].map(([code, name, sort, active]) => ({ code, name, sort, active })), sites: [], groups: [], subgroups: [], materials: [], profiles: [], stock: [], stockLog: [], assets: [], assetHistory: [],
+    db = { v: 7, aliases: [], drafts: [], workCats: [['XD', 'Kết cấu', 10, true], ['HT', 'Hoàn thiện', 20, true], ['NT', 'Nội thất', 30, true], ['MEP', 'MEP', 40, true], ['K', 'Khác', 999, true], ['CB', 'Công tác chuẩn bị, lán trại, tạm', 900, false]].map(([code, name, sort, active]) => ({ code, name, sort, active })), sites: [], groups: [], subgroups: [], materials: [], profiles: [], stock: [], stockLog: [], assets: [], assetHistory: [],
            prs: [], items: [], deliveries: [], atts: [], blobs: {}, proposals: [], lines: [], links: [], counters: {}, history: [] };
     const t = todayISO();
     db.groups = GROUPS.map(([code, name, kind, track_site, keywords, priority]) => ({ code, name, kind, track_site, keywords, priority, seq: 0, active: true }));
@@ -250,10 +272,11 @@ export function DemoBackend() {
       { id: 's4', code: 'XNT', name: 'Xưởng nội thất', address: 'Xưởng sản xuất nội thất', manager: 'Trưởng xưởng', active: true, is_workshop: true },
     ];
     db.profiles = [
-      { id: 'u1', email: 'site@demo.vn', full_name: 'Nguyễn Văn An', phone: '0901 111 222', role: 'site', site_id: 's1', active: true },
-      { id: 'u2', email: 'vattu@demo.vn', full_name: 'Trần Thị Bình', phone: '0902 333 444', role: 'procurement', site_id: null, active: true },
-      { id: 'u4', email: 'quanly@demo.vn', full_name: 'Phạm Thu Hà', phone: '0904 777 888', role: 'manager', site_id: null, active: true },
-      { id: 'u3', email: 'admin@demo.vn', full_name: 'Lê Minh Châu', phone: '0903 555 666', role: 'admin', site_id: null, active: true },
+      { id: 'u1', email: 'site@demo.vn', full_name: 'Nguyễn Văn An', phone: '0901 111 222', role: 'site', site_id: 's1', active: true, approval_level: 'none' },
+      { id: 'u2', email: 'vattu@demo.vn', full_name: 'Trần Thị Bình', phone: '0902 333 444', role: 'procurement', site_id: null, active: true, approval_level: 'none' },
+      { id: 'u4', email: 'quanly@demo.vn', full_name: 'Phạm Thu Hà', phone: '0904 777 888', role: 'manager', site_id: null, active: true, approval_level: 'pm' },
+      { id: 'u5', email: 'truongphong@demo.vn', full_name: 'Hoàng Văn Phong', phone: '0905 121 212', role: 'manager', site_id: null, active: true, approval_level: 'truong_phong' },
+      { id: 'u3', email: 'admin@demo.vn', full_name: 'Lê Minh Châu', phone: '0903 555 666', role: 'admin', site_id: null, active: true, approval_level: 'none' },
     ];
     const sys = { id: 'u2' };
     const M = {};
@@ -329,7 +352,7 @@ export function DemoBackend() {
   }
 
   db = LS.get(KEY.demodb);
-  if (!db || db.v !== 6) db = seed();
+  if (!db || db.v !== 7) db = seed();
   const save = () => { if (!LS.set(KEY.demodb, db)) toast('Bộ nhớ demo trên máy đã đầy — hãy tạo lại dữ liệu demo', 'err'); };
   save();
   const clone = x => JSON.parse(JSON.stringify(x));
@@ -386,7 +409,7 @@ export function DemoBackend() {
     async signOut() { LS.del(KEY.demouser); },
     async changePassword(pw) { if (String(pw).length < 8) fail('Mật khẩu tối thiểu 8 ký tự'); return delay(null); },
     async pull() {
-      return delay(clone({ sites: db.sites, groups: db.groups, subgroups: db.subgroups, workCats: db.workCats, materials: db.materials, profiles: db.profiles, stock: db.stock, assets: db.assets,
+      return delay(clone({ sites: db.sites, groups: db.groups, subgroups: db.subgroups, workCats: db.workCats, materials: db.materials, aliases: db.aliases || [], profiles: db.profiles, stock: db.stock, assets: db.assets,
         proposals: db.proposals, lines: db.lines, links: db.links, prs: db.prs, items: db.items, atts: db.atts, deliveries: db.deliveries, changedItems: null, full: true }));
     },
     async assetHistory(id) { return delay(clone(db.assetHistory.filter(h => h.asset_id === id).sort((a, b) => b.created_at.localeCompare(a.created_at)))); },
@@ -531,11 +554,12 @@ export function DemoBackend() {
       const base = nextPrBase(site.id, cat, p.pr_seq ? +p.pr_seq : null); const no = base + '.R1';
       const pr = { id: uid(), pr_no: no, base_no: base, revision: 1, category: cat, title: String(p.title || '').trim().slice(0, 200) || no, site_id: site.id, requested_by: u.id,
                    need_date: p.need_date, delivery_place: p.delivery_place.trim(), receiver_name: p.receiver_name.trim(), receiver_phone: p.receiver_phone.trim(), note: p.note || null, status: 'cho_duyet', source: 'html', approved_by: null, approved_at: null,
-                   reject_reason: null, created_at: now(), updated_at: now() };
+                   reject_reason: null, under_500: !!p.under_500, created_at: now(), updated_at: now() };
       db.prs.push(pr);
       const out = insertItems(u, pr, p.items, 'html');
       attachFiles(u, pr, p.attachments);
       log(pr.id, null, u.id, 'tao_pr', null, 'html');
+      autoApprove(u, pr);
       return { id: pr.id, pr_no: no, title: pr.title, site: site.code, need_date: pr.need_date, status: pr.status, items: out, images: (p.attachments || []).length };
     }),
     recallPR: (prNo, reason) => tx(() => { const u = me() || fail('Bạn chưa đăng nhập'); recall(u, findPR(prNo), reason); return null; }),
@@ -563,6 +587,8 @@ export function DemoBackend() {
                           delivery_place: p.delivery_place.trim(), receiver_name: p.receiver_name.trim(), receiver_phone: p.receiver_phone.trim(), status: 'cho_duyet', reject_reason: null, updated_at: now() });
       attachFiles(u, pr, p.attachments);
       log(pr.id, null, u.id, 'sua_pr', oldNo, no);
+      if (p.under_500 != null) pr.under_500 = !!p.under_500;
+      autoApprove(u, pr);
       return { id: pr.id, pr_no: no, title: pr.title, site: db.sites.find(x => x.id === pr.site_id).code, need_date: pr.need_date, status: pr.status, items: out, images: (p.attachments || []).length };
     }),
     upsertWorkCategory: w => tx(() => {
@@ -640,13 +666,87 @@ export function DemoBackend() {
       return files.length;
     }),
     approvePR: (p, ok, reason) => tx(() => {
-      const u = req(['manager', 'admin']); const pr = findPR(p);
-      if (pr.status !== 'cho_duyet') fail('Phiếu không ở trạng thái chờ duyệt');
-      if (!ok && !String(reason || '').trim()) fail('Cần ghi lý do từ chối');
-      log(pr.id, null, u.id, 'status', pr.status, ok ? 'da_duyet' : 'tu_choi');
-      Object.assign(pr, { status: ok ? 'da_duyet' : 'tu_choi', approved_by: u.id, approved_at: now(), approved_via: 'web', reject_reason: ok ? null : reason.trim(), updated_at: now() });
-      if (ok) planDeliveries(pr);
+      const u = me() || fail('Bạn chưa đăng nhập'); const pr = findPR(p);
+      doApprove(u, pr, ok, reason, 'web');
       return { pr_no: pr.pr_no, status: pr.status };
+    }),
+    startEarly: p => tx(() => {
+      const u = req(['procurement', 'admin']); const pr = findPR(p);
+      if (pr.status !== 'cho_duyet') fail(`Chỉ dùng cho PR đang chờ duyệt — PR ${pr.pr_no} đang ở trạng thái khác`);
+      planDeliveries(pr);
+      if (!pr.early_at) Object.assign(pr, { early_by: u.id, early_at: now() }); pr.updated_at = now();
+      log(pr.id, null, u.id, 'xu_ly_truoc_duyet', null, null);
+      return null;
+    }),
+    deletePR: p => tx(() => {
+      const u = me() || fail('Bạn chưa đăng nhập'); const pr = findPR(p);
+      if (!(pr.requested_by === u.id || ['manager', 'procurement', 'admin'].includes(u.role))) fail('Chỉ người tạo PR, phòng vật tư hoặc quản lý mới xoá được PR');
+      const itemIds = new Set(db.items.filter(i => i.pr_id === pr.id).map(i => i.id));
+      const ds = db.deliveries.filter(d => itemIds.has(d.item_id));
+      if (ds.some(d => ['da_dat', 'dang_giao', 'da_ve', 'co_van_de'].includes(d.status))) fail(`PR ${pr.pr_no} đã đặt mua, đang giao hoặc đã nhận hàng — không xoá được. Dùng Huỷ phiếu nếu không cần nữa`);
+      if (ds.some(d => db.links.some(l => l.delivery_id === d.id))) fail(`PR ${pr.pr_no} đang nằm trong đề xuất mua — gỡ khỏi đề xuất trước khi xoá`);
+      const paths = db.atts.filter(a => a.pr_id === pr.id).map(a => a.path);
+      for (const x of paths) delete db.blobs[x];
+      db.deliveries = db.deliveries.filter(d => !itemIds.has(d.item_id)); db.items = db.items.filter(i => i.pr_id !== pr.id);
+      db.atts = db.atts.filter(a => a.pr_id !== pr.id); db.history = db.history.filter(h => h.pr_id !== pr.id); db.prs = db.prs.filter(x => x.id !== pr.id);
+      return { pr_no: pr.pr_no, paths };
+    }),
+    setApprovalLevel: (id, level) => tx(() => {
+      req(['admin']); if (!['none', 'truong_phong', 'pm', 'bgd'].includes(level)) fail('Cấp duyệt không hợp lệ');
+      const pf = db.profiles.find(x => x.id === id) || fail('Không tìm thấy tài khoản'); pf.approval_level = level; return null;
+    }),
+    renameMaterial: (id, f) => tx(() => {
+      const u = req(['procurement', 'admin']); const m = db.materials.find(x => x.id === id) || fail('Vật tư không tồn tại');
+      if (m.merged_into) fail(`Mã ${m.code} đã được gộp vào mã khác`);
+      const name = String(f.name || '').trim(), spec = String(f.spec || '').trim() || null, unit = String(f.unit || '').trim();
+      if (!name) fail('Nhập tên vật tư'); if (!unit) fail('Nhập đơn vị tính');
+      if (name === m.name && spec === (m.spec || null) && unit === m.unit) return { changed: false, code: m.code };
+      (db.aliases = db.aliases || []).push({ id: uid(), material_id: m.id, code: m.code, name: m.name, spec: m.spec, unit: m.unit, kind: 'doi_ten', changed_by: u.id, changed_at: now() });
+      Object.assign(m, { name: name.slice(0, 300), spec, unit, is_new: false });
+      return { changed: true, code: m.code };
+    }),
+    mergeMaterial: (fromId, intoId) => tx(() => {
+      const u = req(['procurement', 'admin']);
+      if (!fromId || !intoId || fromId === intoId) fail('Chọn hai mã vật tư khác nhau');
+      const f = db.materials.find(x => x.id === fromId) || fail('Không tìm thấy mã cần gộp');
+      const t = db.materials.find(x => x.id === intoId) || fail('Không tìm thấy mã giữ lại');
+      if (f.merged_into) fail(`Mã ${f.code} đã được gộp trước đó`);
+      if (t.merged_into || !t.active) fail(`Mã giữ lại ${t.code} đã ngừng dùng`);
+      if (kindOf(f.id) !== kindOf(t.id)) fail('Không gộp được: một bên quản lý từng chiếc, một bên theo số lượng');
+      if (f.unit.trim().toLowerCase() !== t.unit.trim().toLowerCase() && db.stock.some(s => s.material_id === f.id && Number(s.qty) !== 0))
+        fail(`Hai mã khác đơn vị tính (${f.unit} / ${t.unit}) mà mã ${f.code} còn tồn kho — sửa đơn vị cho giống nhau trước khi gộp`);
+      if (db.assets.some(a => a.material_id === f.id && a.serial && db.assets.some(b => b.material_id === t.id && b.serial === a.serial))) fail('Hai mã có tài sản trùng số seri — kiểm tra lại tài sản trước khi gộp');
+      let items = 0, lines = 0, assets = 0, stock = 0;
+      for (const i of db.items) if (i.material_id === f.id) { i.material_id = t.id; items++; }
+      for (const l of db.lines) if (l.material_id === f.id) { l.material_id = t.id; lines++; }
+      for (const a of db.assets) if (a.material_id === f.id) { a.material_id = t.id; assets++; }
+      for (const sr of db.stock.filter(x => x.material_id === f.id)) {
+        const ts = db.stock.find(x => x.material_id === t.id && (x.site_id || null) === (sr.site_id || null) && x.condition === sr.condition);
+        if (ts) { ts.qty = round6(Number(ts.qty) + Number(sr.qty)); ts.min_qty = Math.max(Number(ts.min_qty || 0), Number(sr.min_qty || 0)) || ts.min_qty;
+                  for (const d of db.deliveries) if (d.stock_id === sr.id) d.stock_id = ts.id;
+                  db.stock = db.stock.filter(x => x !== sr); }
+        else sr.material_id = t.id;
+        stock++;
+      }
+      for (const l of db.stockLog) if (l.material_id === f.id) l.material_id = t.id;
+      for (const a of (db.aliases = db.aliases || [])) if (a.material_id === f.id) a.material_id = t.id;
+      db.aliases.push({ id: uid(), material_id: t.id, code: f.code, name: f.name, spec: f.spec, unit: f.unit, kind: 'gop', changed_by: u.id, changed_at: now() });
+      Object.assign(f, { active: false, merged_into: t.id });
+      return { from: f.code, into: t.code, items, lines, assets, stock };
+    }),
+    async listDrafts() { const u = me() || fail('Bạn chưa đăng nhập'); return delay(clone((db.drafts || []).filter(d => d.user_id === u.id).sort((a, b) => b.updated_at.localeCompare(a.updated_at)))); },
+    saveDraft: d => tx(() => {
+      const u = me() || fail('Bạn chưa đăng nhập'); db.drafts = db.drafts || [];
+      let row = d.id && db.drafts.find(x => x.id === d.id && x.user_id === u.id);
+      if (!row) { row = { id: uid(), user_id: u.id, created_at: now() }; db.drafts.push(row); }
+      Object.assign(row, { title: d.title || null, site_code: d.site_code || null, data: clone(d.data), updated_at: now() });
+      return clone(row);
+    }),
+    deleteDraft: (id, paths) => tx(() => {
+      const u = me() || fail('Bạn chưa đăng nhập');
+      db.drafts = (db.drafts || []).filter(x => !(x.id === id && x.user_id === u.id));
+      for (const x of (paths || [])) delete db.blobs[x];
+      return null;
     }),
     cancelPR: (p, reason) => tx(() => {
       const u = me() || fail('Bạn chưa đăng nhập'); const pr = findPR(p);
@@ -664,7 +764,7 @@ export function DemoBackend() {
       const u = req(['procurement', 'admin']);
       const it = db.items.find(i => i.id === itemId) || fail('Không tìm thấy dòng hàng');
       const pr = db.prs.find(p => p.id === it.pr_id);
-      if (['cho_duyet', 'tu_choi', 'huy'].includes(pr.status)) fail('Phiếu chưa được duyệt hoặc đã đóng');
+      if (['tu_choi', 'huy', 'thu_hoi'].includes(pr.status)) fail('Phiếu đã bị từ chối, đang thu hồi hoặc đã đóng');
       if (!batches.length) fail('Cần ít nhất một đợt giao');
       const kind = kindOf(it.material_id);
       const keep = new Set(batches.map(b => b.id).filter(Boolean));
@@ -711,7 +811,7 @@ export function DemoBackend() {
     }),
     updateItems: (p, line, f) => tx(() => {
       const u = req(['procurement', 'admin']); const pr = findPR(p);
-      if (['cho_duyet', 'tu_choi', 'huy'].includes(pr.status)) fail('Phiếu chưa được duyệt hoặc đã đóng');
+      if (['tu_choi', 'huy', 'thu_hoi'].includes(pr.status)) fail('Phiếu đã bị từ chối, đang thu hồi hoặc đã đóng');
       if (f.status && !OPEN_ST.includes(f.status)) fail('Trạng thái "Đã nhận" do người đặt hàng xác nhận');
       planDeliveries(pr);
       const its = db.items.filter(i => i.pr_id === pr.id && (line == null || i.line_no === line));
@@ -892,7 +992,7 @@ export function DemoBackend() {
       const bad = (batchIds || []).filter(id => {
         const d = db.deliveries.find(x => x.id === id); if (!d) return true;
         const it = db.items.find(i => i.id === d.item_id); const pr = db.prs.find(p => p.id === it.pr_id);
-        return d.source !== 'mua' || !OPEN_ST.includes(d.status) || !APPROVED_PR.includes(pr.status) || db.links.some(l => l.delivery_id === id);
+        return d.source !== 'mua' || !OPEN_ST.includes(d.status) || !['cho_duyet', ...APPROVED_PR].includes(pr.status) || db.links.some(l => l.delivery_id === id);
       });
       if (bad.length) fail(`${bad.length} đợt không hợp lệ hoặc đã nằm trong đề xuất khác — bấm Update rồi thử lại`);
       const pp = { id: uid(), pp_no: nextDoc('DX'), title: title.trim(), status: 'da_gui', note: (note || '').trim() || null, purchasing_note: null, created_by: u.id, handled_by: null, created_at: now(), updated_at: now() };

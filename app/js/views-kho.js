@@ -4,6 +4,7 @@ import { S, ctx, ACT, VIEWS, INPUTS, CONFIG, hooks, $, $$, esc, norm, todayISO, 
          stockFree, khoFree, locOptions, condOptions, groupOptions, subgroupOptions, matchMaterials, MATCH, loadVisibleImages, imgTag,
          pickFiles, compressImage, exportRows, exportBook, downloadText, parsePaste } from './core.js';
 import { attrsOf, FAMS } from './kho-attrs.js';
+import { catalogShell, renderCatalog } from './views-catalog.js';
 
 const locFilter = (siteId, f) => !f || (f === 'kho' ? !siteId : (siteById(siteId) || {}).code === f);
 const locCell = (siteId, detail) => `${siteId ? `<b>${esc((siteById(siteId) || {}).code || '?')}</b> <span class="small muted">${esc((siteById(siteId) || {}).name || '')}</span>` : '<b>Kho tổng</b>'}${detail ? `<div class="small muted">${esc(detail)}</div>` : ''}`;
@@ -15,12 +16,13 @@ VIEWS.kho = {
     return `<div class="subtabs">
         <button class="subtab" data-act="kho-tab" data-k="stock" aria-selected="${S.khoTab === 'stock'}">📦 Vật tư (theo số lượng)</button>
         <button class="subtab" data-act="kho-tab" data-k="assets" aria-selected="${S.khoTab === 'assets'}">🚜 Tài sản – thiết bị (từng chiếc)</button>
+        ${isStaff() ? `<button class="subtab" data-act="kho-tab" data-k="catalog" aria-selected="${S.khoTab === 'catalog'}">🏷 Danh mục mã vật tư</button>` : ''}
         <span class="spacer"></span>
         ${isStaff() ? '<button class="btn sm" data-act="groups">🗂 Nhóm vật tư</button> <button class="btn sm" data-act="en-names">🌐 Tên tiếng Anh</button>' : ''}
       </div>
-      <div id="kho-body">${S.khoTab === 'assets' ? assetsShell() : stockShell()}</div>`;
+      <div id="kho-body">${S.khoTab === 'catalog' && isStaff() ? catalogShell() : S.khoTab === 'assets' ? assetsShell() : stockShell()}</div>`;
   },
-  after() { S.khoTab === 'assets' ? renderAssets() : renderStock(); },
+  after() { S.khoTab === 'catalog' && isStaff() ? renderCatalog() : S.khoTab === 'assets' ? renderAssets() : renderStock(); },
   refresh() { if ($('#kho-body')) VIEWS.kho.after(); else hooks.render(); },
 };
 

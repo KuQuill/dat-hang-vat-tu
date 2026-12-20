@@ -1,5 +1,5 @@
 // Tài khoản (chỉ quản trị): tạo lẻ, nhập hàng loạt từ CSV, sửa quyền / dự án, khoá, đặt lại mật khẩu
-import { S, ctx, ACT, VIEWS, INPUTS, DEMO, hooks, $, esc, norm, debounce, modal, confirmBox, toast, runAction, ROLE, siteOptions, siteByCode, isAdmin,
+import { S, ctx, ACT, VIEWS, INPUTS, DEMO, hooks, $, esc, norm, debounce, modal, confirmBox, toast, runAction, ROLE, APPROVAL_LEVELS, siteOptions, siteByCode, isAdmin,
          genPassword, downloadText, parsePaste } from './core.js';
 
 VIEWS.users = {
@@ -23,12 +23,14 @@ function renderUsers() {
   const list = S.profiles.filter(p => !q || norm([p.full_name, p.email].join(' ')).includes(q))
     .sort((a, b) => (b.active - a.active) || String(a.full_name || '').localeCompare(String(b.full_name || '')));
   const roleOpts = sel => Object.entries(ROLE).map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`).join('');
-  $('#users-table').innerHTML = `<div class="table-wrap"><table class="users-table">
-    <thead><tr><th>Họ tên</th><th>Email đăng nhập</th><th>Quyền</th><th>Dự án / công trường</th><th>Hoạt động</th><th></th></tr></thead>
+  const lvOpts = sel => Object.entries(APPROVAL_LEVELS).map(([k, l]) => `<option value="${k}" ${k === (sel || 'none') ? 'selected' : ''}>${l}</option>`).join('');
+  $('#users-table').innerHTML = `<p class="small muted mb-s"><b>Cấp duyệt PR</b>: <b>Trưởng phòng</b> duyệt PR có tick “Giá trị dưới 500 USD” (PR tick do chính mình lập thì tự duyệt) · <b>PM dự án</b> và <b>Ban giám đốc</b> duyệt mọi PR, PR do chính mình lập thì tự duyệt · <b>Không duyệt</b>: chỉ lập PR. Quản trị vẫn duyệt tay được mọi PR. Cấp duyệt lưu ngay khi chọn.</p>` + `<div class="table-wrap"><table class="users-table">
+    <thead><tr><th>Họ tên</th><th>Email đăng nhập</th><th>Quyền</th><th>Cấp duyệt PR</th><th>Dự án / công trường</th><th>Hoạt động</th><th></th></tr></thead>
     <tbody>${list.map(p => `<tr data-uid="${p.id}" class="${p.active === false ? 'muted-row' : ''}">
       <td><input data-u="full_name" value="${esc(p.full_name || '')}"></td>
       <td class="small">${esc(p.email || '')}${p.id === S.user.id ? ' <span class="badge b-gray">bạn</span>' : ''}</td>
       <td><select data-u="role">${roleOpts(p.role)}</select></td>
+      <td><select data-ulevel="${p.id}" aria-label="Cấp duyệt PR">${lvOpts(p.approval_level)}</select></td>
       <td><select data-u="site_id">${siteOptions(p.site_id || '', '—', true)}</select></td>
       <td><label class="nowrap"><input type="checkbox" data-u="active" ${p.active !== false ? 'checked' : ''}> ${p.active !== false ? 'Đang dùng' : 'Đã khoá'}</label></td>
       <td class="nowrap"><button class="btn sm" data-act="user-save" data-uid="${p.id}">Lưu</button> <button class="btn sm" data-act="user-reset" data-uid="${p.id}">Đặt lại MK</button>${p.id === S.user.id ? '' : ` <button class="btn sm danger" data-act="user-del" data-uid="${p.id}" title="Xoá tài khoản">🗑</button>`}</td>
@@ -36,6 +38,12 @@ function renderUsers() {
 }
 const onU = debounce(renderUsers, 200);
 INPUTS.push(e => { if ('ufilter' in e.target.dataset) { S.ufilter = e.target.value; onU(); return true; } return false; });
+INPUTS.push(e => {
+  const t = e.target; if (!t.dataset.ulevel || e.type !== 'change') return false;
+  const p = S.profiles.find(x => x.id === t.dataset.ulevel);
+  runAction(() => ctx.B.setApprovalLevel(t.dataset.ulevel, t.value), `Đã đặt cấp duyệt của ${p ? p.full_name || p.email : ''}: ${APPROVAL_LEVELS[t.value]}`);
+  return true;
+});
 
 /* ---------- Nhập CSV hàng loạt ---------- */
 const CSV_HEAD = ['Họ tên', 'Email', 'Mật khẩu', 'Quyền', 'Mã dự án'];

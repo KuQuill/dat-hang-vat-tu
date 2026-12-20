@@ -68,6 +68,8 @@ export const IT_ST = {
 export const OPEN_ST = ['cho_xu_ly', 'da_dat', 'dang_giao'];
 export const ACTIVE_PR = ['cho_duyet', 'da_duyet', 'da_dat', 'dang_giao', 'co_van_de'];
 export const APPROVED_PR = ['da_duyet', 'da_dat', 'dang_giao', 'co_van_de'];
+// PR phòng vật tư được xử lý: đã duyệt, hoặc chờ duyệt nhưng đã bấm "Xử lý trước khi duyệt"
+export const procOpen = pr => !!pr && (APPROVED_PR.includes(pr.status) || (pr.status === 'cho_duyet' && !!pr.early_at));
 export const COND = { moi: ['Mới', 'b-green'], da_qua_su_dung: ['Đã qua sử dụng', 'b-blue'], hong: ['Hỏng', 'b-red'], dang_sua: ['Đang sửa', 'b-amber'] };
 export const USABLE = ['moi', 'da_qua_su_dung'];
 export const ISSUES = { thieu: 'Thiếu số lượng', thua: 'Thừa số lượng', sai_hang: 'Sai chủng loại / quy cách', kem_chat_luong: 'Không đạt chất lượng', khac: 'Khác' };
@@ -80,7 +82,7 @@ export const MAX_IMG_PER_PR = 40;  // lúc đặt hàng; tổng mỗi PR (cả �
 /* ---------- Trạng thái ---------- */
 export const S = {
   user: null, profile: null,
-  sites: [], groups: [], subgroups: [], workCats: [], materials: [], profiles: [], stock: [], assets: [],
+  sites: [], groups: [], subgroups: [], workCats: [], materials: [], aliases: [], profiles: [], stock: [], assets: [],
   prs: [], items: [], deliveries: [], atts: [], proposals: [], lines: [], links: [],
   sync: { pr: null, item: null, att: null }, lastSync: null, syncing: false, ver: 0,
   outbox: LS.get(KEY.outbox, []),
@@ -113,6 +115,20 @@ export const isPurch = isStaff;   // Thu mua đã gộp vào Phòng vật tư
 export const isMgr = () => !!(S.profile && ['manager', 'admin'].includes(S.profile.role));
 // Được lập PR: công trường, quản lý, quản trị
 export const canOrder = () => !!(S.profile && ['site', 'manager', 'admin'].includes(S.profile.role));
+// Cấp duyệt PR (đặt ở màn hình Tài khoản): none / truong_phong (PR tick dưới 500 USD) / pm / bgd (mọi PR)
+export const APPROVAL_LEVELS = { none: 'Không duyệt', truong_phong: 'Trưởng phòng — PR dưới 500 USD', pm: 'PM dự án — mọi PR', bgd: 'Ban giám đốc — mọi PR' };
+export const approvalLevel = () => (S.profile && S.profile.approval_level) || 'none';
+// Lý do không duyệt được PR p (null = được duyệt) — giống app.approve_block trên máy chủ
+export function approveBlock(p) {
+  const lv = approvalLevel();
+  if (lv === 'pm' || lv === 'bgd') return null;
+  if (lv === 'truong_phong') return p.under_500 ? null : 'PR không tick "Giá trị dưới 500 USD" — cần PM dự án hoặc ban giám đốc duyệt';
+  if (S.profile && S.profile.role === 'admin') return null;
+  return 'Bạn không có quyền duyệt PR';
+}
+export const canApprove = p => !!p && p.status === 'cho_duyet' && !approveBlock(p);
+// Người lập có quyền duyệt PR của chính mình → PR được duyệt ngay khi gửi
+export const selfApproves = under500 => { const lv = approvalLevel(); return lv === 'pm' || lv === 'bgd' || (lv === 'truong_phong' && !!under500); };
 
 /* ---------- Số liệu suy ra (tính lại khi dữ liệu đổi) ---------- */
 let _d = null, _dv = -1;
@@ -254,11 +270,21 @@ function scoreOne(Q, m) {
   return Math.max(sim, cont);
 }
 export const MATCH = 0.6;
+// Tên cũ (đã đổi tên / mã đã gộp) → vẫn tìm ra mã đang dùng
+let _al = null, _alv = -1;
+function aliasPool() {
+  if (_al && _alv === S.ver) return _al;
+  const mat = new Map(S.materials.map(m => [m.id, m]));
+  _al = (S.aliases || []).map(a => ({ code: a.code || '', name: a.name, spec: a.spec, _to: mat.get(a.material_id) })).filter(a => a._to && a._to.active !== false);
+  _alv = S.ver; return _al;
+}
 export function matchMaterials(q, n = 8, min = 0.3, pool) {
   const Q = prepQuery(q); if (!Q.n) return [];
-  const out = [];
-  for (const m of (pool || S.materials)) { if (m.active === false) continue; const s = scoreMat(Q, m); if (s >= min) out.push({ m, s }); }
-  return out.sort((a, b) => b.s - a.s || a.m.code.localeCompare(b.m.code)).slice(0, n);
+  const best = new Map();
+  const put = (m, s) => { if (s >= min && s > (best.get(m) || 0)) best.set(m, s); };
+  for (const m of (pool || S.materials)) { if (m.active === false) continue; put(m, scoreMat(Q, m)); }
+  if (!pool) for (const a of aliasPool()) { if (!a._n) prepMat(a); put(a._to, scoreMat(Q, a) * 0.98); }
+  return [...best].map(([m, s]) => ({ m, s })).sort((a, b) => b.s - a.s || a.m.code.localeCompare(b.m.code)).slice(0, n);
 }
 
 /* ---------- Thông báo & hộp thoại ---------- */
