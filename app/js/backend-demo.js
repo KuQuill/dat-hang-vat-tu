@@ -128,8 +128,13 @@ export function DemoBackend() {
     const q = ((it.name || '') + ' ' + (it.spec || '')).trim();
     if (!(it.name || '').trim()) fail('Thiếu tên vật tư');
     if (!it.force_new) {
-      const best = matchMaterials(q, 1, MATCH, db.materials.map(m => ({ ...m })))[0];
-      if (best) return { ...mat(best.m.id), created: false };
+      // giống máy chủ (023): chỉ dùng mã có sẵn khi tên trùng hẳn — không tự gán sang mã gần giống
+      const nq = norm(q), nn = norm(it.name), act = db.materials.filter(m => m.active !== false && !m.merged_into);
+      const full = m => norm(m.name + ' ' + (m.spec || ''));
+      let hit = act.find(m => full(m) === nq);
+      if (!hit) { const a = (db.aliases || []).find(x => norm(x.name + ' ' + (x.spec || '')) === nq); if (a) hit = act.find(m => m.id === a.material_id); }
+      if (!hit && !(it.spec || '').trim()) { const same = act.filter(m => norm(m.name) === nn); if (same.length === 1) hit = same[0]; }
+      if (hit) return { ...mat(hit.id), created: false };
     }
     if (!(it.unit || '').trim()) fail(`Vật tư mới "${it.name}" cần có đơn vị tính`);
     const g = resolveGroup(it.group) || guessGroup(q);
