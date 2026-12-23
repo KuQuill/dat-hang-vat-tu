@@ -2,7 +2,7 @@
 import { tr } from './i18n.js';
 import { S, ctx, ACT, VIEWS, INPUTS, KEY, LS, IDB, DEMO, CONFIG, hooks, $, $$, esc, norm, uid, todayISO, fmtD, fmtDT, fmtN, parseNum, isNet, debounce,
          toast, modal, confirmBox, ROLE, siteByCode, siteById, siteOptions, groupOptions, matchMaterials, MATCH, khoFree, kindOf, D,
-         filesToImages, pickFiles, uploadImages, MAX_IMG_PER_PR, parsePaste, canOrder, allocText, allocSum, allocCode, parseAllocText, imgTag, loadVisibleImages, selfApproves, approvalLevel } from './core.js';
+         filesToImages, pickFiles, uploadImages, MAX_IMG_PER_PR, parsePaste, canOrder, allocText, allocSum, allocCode, parseAllocText, imgTag, loadVisibleImages, selfApproves, approvalLevel, runAction } from './core.js';
 
 /* ---------- Nháp ---------- */
 const newRow = () => ({ key: uid(), name: '', spec: '', unit: '', qty: '', note: '', group: '', material_id: null, code: null, force_new: false, alloc: [] });
@@ -143,7 +143,8 @@ function rowHTML(r, i) {
     ${isWS() ? `<td class="c-alloc" data-alloc="${r.key}"><span class="mlabel">Dùng cho dự án</span>${allocCell(r)}</td>` : ''}
     <td class="c-note"><span class="mlabel">Ghi chú / link sản phẩm</span><input data-f="note" value="${esc(r.note)}" placeholder="Ghi chú / link sản phẩm" title="Dán link sản phẩm (https://…) để phòng vật tư mở được, link cũng bấm được trong file PDF"></td>
     <td class="c-st rowstat" data-st>${rowStatus(r)}</td>
-    <td class="nowrap"><button class="btn sm ghost" data-act="add-img" data-key="${r.key}" title="Ảnh cho dòng này">📷${nImg ? `<span class="imgcount">${nImg}</span>` : ''}</button>
+    <td class="nowrap"><button class="btn sm ghost" data-act="ins-row" data-key="${r.key}" title="Chèn 1 dòng mới vào phía trên dòng này" aria-label="Chèn dòng phía trên">＋</button>
+      <button class="btn sm ghost" data-act="add-img" data-key="${r.key}" title="Ảnh cho dòng này">📷${nImg ? `<span class="imgcount">${nImg}</span>` : ''}</button>
       <button class="btn sm ghost danger" data-act="del-row" data-key="${r.key}" title="Xoá dòng">✕</button></td>
   </tr>`;
 }
@@ -351,38 +352,54 @@ async function submitOrder() {
   };
   if (errs.length) return showErrs(errs);
 
-  const amb = rows.map(r => ({ r, list: r.material_id || r.force_new ? [] : matchMaterials(r.name + ' ' + r.spec, 4, MATCH) })).filter(x => x.list.length);
-  if (amb.length) {
-    const { action, data } = await modal({
-      title: 'Kiểm tra vật tư trùng với kho',
-      body: `<p class="muted small">Các dòng dưới đây giống vật tư đã có trong kho. Chọn mã đúng để tránh tạo mã trùng.</p>` +
-        amb.map(({ r, list }) => `<div class="resolve"><div><b>Dòng ${rows.indexOf(r) + 1}:</b> “${esc(r.name)}${r.spec ? ' ' + esc(r.spec) : ''}”</div>
-          ${list.map(({ m }, i) => `<label><input type="radio" name="rs-${r.key}" value="${m.id}" ${i === 0 ? 'checked' : ''}>
-            <span><b class="mono">${esc(m.code)}</b> ${esc(m.name)} <span class="muted">${esc(m.spec || '')} · ${esc(m.unit)} · kho trống ${fmtN(khoFree(m.id))}</span></span></label>`).join('')}
-          <label><input type="radio" name="rs-${r.key}" value="__new"><span>🆕 Không phải — tạo mã mới</span></label></div>`).join(''),
-      actions: [{ label: 'Quay lại', value: null }, { label: 'Xác nhận', value: 'ok', primary: true }],
-      read: ov => Object.fromEntries(amb.map(({ r }) => [r.key, ($(`input[name="rs-${r.key}"]:checked`, ov) || {}).value])),
-    });
-    if (action !== 'ok') return;
-    for (const { r } of amb) {
-      const v = data[r.key];
-      if (v === '__new') r.force_new = true;
-      else if (v) { const m = D().mat.get(v); Object.assign(r, { material_id: m.id, code: m.code, name: m.name, spec: m.spec || '', unit: r.unit || m.unit }); }
-    }
-    saveDraft(); $$('#rows tr[data-row]').forEach(tr => refreshRow(tr.dataset.row));
-  }
   const seqTxt = String(d.pr_seq || '').trim();
   if (!d.editing && seqTxt && !(/^\d{1,3}$/.test(seqTxt) && +seqTxt >= 1)) return showErrs(['Số thứ tự PR chỉ gồm chữ số từ 1 đến 999']);
   const noUnit = rows.map((r, i) => (!r.material_id && !r.unit.trim()) ? `Dòng ${i + 1}: vật tư mới “${r.name.trim()}” cần có đơn vị tính` : null).filter(Boolean);
   if (noUnit.length) return showErrs(noUnit);
 
+  // Kiểm tra lại cả PR trước khi gửi. Dòng gần giống vật tư trong kho: người đặt tự chọn — không chọn sẵn mã khác tên
+  const exactOf = r => { const n = norm(r.name), sp = norm(r.spec || ''); return S.materials.find(m => m.active !== false && norm(m.name) === n && norm(m.spec || '') === sp); };
+  const rv = rows.map(r => {
+    const list = r.material_id || r.force_new ? [] : matchMaterials(r.name + ' ' + r.spec, 5, MATCH).map(x => x.m);
+    const ex = list.length ? exactOf(r) : null; if (ex && !list.includes(ex)) list.unshift(ex);
+    return { r, list, pre: ex ? ex.id : '' };
+  });
+  const qtyTxt = r => `${fmtN(parseNum(r.qty))} ${esc(r.unit || '')}`;
+  const rvLine = ({ r, list, pre }, i) => {
+    const m = r.material_id && D().mat.get(r.material_id);
+    if (m) return `<div class="rv-line"><span class="rv-no">${i + 1}</span><span class="rv-main"><b class="mono">${esc(m.code)}</b> ${esc(m.name)}${m.spec ? ` <span class="muted">${esc(m.spec)}</span>` : ''}</span><span class="rv-qty">${qtyTxt(r)}</span></div>`;
+    if (!list.length) return `<div class="rv-line"><span class="rv-no">${i + 1}</span><span class="rv-main"><span class="badge b-blue">🆕 Mã mới</span> ${esc(r.name)}${r.spec ? ` <span class="muted">${esc(r.spec)}</span>` : ''}</span><span class="rv-qty">${qtyTxt(r)}</span></div>`;
+    return `<div class="resolve rv-pick"><div class="rv-line"><span class="rv-no">${i + 1}</span><span class="rv-main">Bạn gõ: <b>“${esc(r.name)}${r.spec ? ' ' + esc(r.spec) : ''}”</b> — giống vật tư đã có trong kho, chọn đúng loại:</span><span class="rv-qty">${qtyTxt(r)}</span></div>
+      <label><input type="radio" name="rs-${r.key}" value="__new"><span>🆕 <b>Giữ đúng tên tôi gõ</b> — tạo mã mới</span></label>
+      ${list.map(x => `<label><input type="radio" name="rs-${r.key}" value="${x.id}" ${x.id === pre ? 'checked' : ''}>
+        <span><b class="mono">${esc(x.code)}</b> ${esc(x.name)} <span class="muted">${esc(x.spec || '')} · ${esc(x.unit)} · kho trống ${fmtN(khoFree(x.id))}</span></span></label>`).join('')}</div>`;
+  };
+  const picks = rv.filter(x => x.list.length);
+  const { action: rvAct, data: rvData } = await modal({
+    title: d.editing ? `Kiểm tra trước khi gửi lại ${d.editing.pr_no}` : 'Kiểm tra PR trước khi gửi',
+    wide: true,
+    body: `<p class="small">Dự án <b>${esc(d.site_code)}</b> · cần ngày <b>${esc(fmtD(d.need_date))}</b> · ${rows.length} dòng${S.draftImages.length ? ` · ${S.draftImages.length} ảnh` : ''}${d.under_500 ? ' · <span class="badge b-green">≤ 500 USD</span>' : ''}</p>
+      ${picks.length ? `<p class="warn-text small">⚠ ${picks.length} dòng giống vật tư đã có trong kho — chọn mã đúng, hoặc <b>Giữ đúng tên tôi gõ</b> nếu là vật tư khác.</p>` : ''}
+      <div class="rv-list">${rv.map(rvLine).join('')}</div>
+      <p class="small muted mt">Cần sửa tên, số lượng, thêm / bớt dòng: bấm <b>← Quay lại sửa</b>, nội dung đang nhập được giữ nguyên.</p>`,
+    actions: [{ label: '← Quay lại sửa', value: null }, { label: d.editing ? 'Gửi lại PR' : 'Gửi PR', value: 'ok', primary: true,
+      validate: v => { const miss = picks.filter(x => !v[x.r.key]).map(x => rows.indexOf(x.r) + 1); return miss.length ? `Dòng ${miss.join(', ')}: chưa chọn mã vật tư (hoặc “Giữ đúng tên tôi gõ”)` : null; } }],
+    read: ov => Object.fromEntries(picks.map(({ r }) => [r.key, ($(`input[name="rs-${r.key}"]:checked`, ov) || {}).value])),
+  });
+  if (rvAct !== 'ok') return;
+  for (const { r } of picks) {
+    const v = rvData[r.key];
+    if (v === '__new') r.force_new = true;
+    else if (v) { const m = D().mat.get(v); Object.assign(r, { material_id: m.id, code: m.code, name: m.name, spec: m.spec || '', unit: r.unit || m.unit, force_new: false }); }
+  }
+  if (picks.length) { saveDraft(); $$('#rows tr[data-row]').forEach(tr => refreshRow(tr.dataset.row)); }
   const payload = {
     pr_seq: !d.editing && seqTxt ? +seqTxt : null,
     under_500: !!d.under_500,
     title: d.title.trim(), site_code: d.site_code, category: d.category, need_date: d.need_date, note: d.note, delivery_place: d.delivery_place.trim(), receiver_name: d.receiver_name.trim(), receiver_phone: d.receiver_phone.trim(),
     items: rows.map(r => Object.assign(r.material_id
       ? { material_id: r.material_id, qty: parseNum(r.qty), unit: r.unit.trim() || null, note: r.note.trim() || null }
-      : { name: r.name.trim(), spec: r.spec.trim() || null, unit: r.unit.trim(), group: r.group || null, qty: parseNum(r.qty), note: r.note.trim() || null, force_new: !!r.force_new },
+      : { name: r.name.trim(), spec: r.spec.trim() || null, unit: r.unit.trim(), group: r.group || null, qty: parseNum(r.qty), note: r.note.trim() || null, force_new: true },   // đã kiểm tra ở bước trên → máy chủ không tự đổi sang mã gần giống
       isWS() && (r.alloc || []).length ? { alloc: r.alloc.map(a => ({ site: a.site, qty: a.qty })) } : {})),
   };
   const wasEdit = !!d.editing;
@@ -409,8 +426,14 @@ async function submitOrder() {
           <td class="right">${fmtN(it.qty)}</td><td>${esc(it.unit)}</td>
           <td class="small">${free >= it.qty ? '<span class="ok-text">Đủ</span>' : `<span class="warn-text">Cần mua ${fmtN(it.qty - free)}</span>`}</td></tr>`; }).join('')}
         </tbody></table></div>`,
-      actions: [{ label: 'Đặt đơn khác', value: 'new' }, { label: '⬇ Xuất PDF để ký', value: 'pdf' }, { label: 'Xem ở Theo dõi', value: 'track', primary: true }],
+      actions: [{ label: 'Đặt đơn khác', value: 'new' }, { label: '✏ Sửa lại PR này', value: 'edit' }, { label: '⬇ Xuất PDF để ký', value: 'pdf' }, { label: 'Xem ở Theo dõi', value: 'track', primary: true }],
     });
+    if (action === 'edit') {
+      if (!(await confirmBox(`Sửa lại ${res.pr_no}?`, `<p>PR được thu hồi và mở lại để sửa. Sửa xong bấm <b>Gửi lại PR đã sửa</b> — PR thành bản <b>R</b> tiếp theo và chờ duyệt lại (hoặc tự duyệt nếu bạn có quyền).</p>`, 'Thu hồi & sửa'))) return;
+      const ok = await runAction(() => ctx.B.recallPR(res.pr_no, 'Sửa ngay sau khi lập'), `Đã thu hồi ${res.pr_no}`);
+      if (ok) loadPRForEdit(res.id);
+      return;
+    }
     if (action === 'pdf' && ACT['pr-pdf']) ACT['pr-pdf']({ dataset: { id: res.id } });
     if (action === 'track') { S.tab = 'track'; S.filters = { ...S.filters, q: res.pr_no, status: '', kpi: '' }; LS.set(KEY.tab, S.tab); hooks.render(); }
   } catch (e) {
@@ -613,6 +636,11 @@ Object.assign(ACT, {
     S.draft.editing = null; S.draft.rows = [newRow(), newRow(), newRow()]; S.draft.title = ''; LS.set(KEY.draft, S.draft); hooks.render();
   },
   'add-row': () => { const r = newRow(); S.draft.rows.push(r); saveDraft(); const tmp = document.createElement('tbody'); tmp.innerHTML = rowHTML(r, S.draft.rows.length - 1); $('#rows').appendChild(tmp.firstElementChild); $(`tr[data-row="${r.key}"] [data-f="name"]`).focus(); },
+  'ins-row': b => {
+    const i = S.draft.rows.findIndex(r => r.key === b.dataset.key); if (i < 0) return;
+    const r = newRow(); S.draft.rows.splice(i, 0, r); saveDraft(); hideAC(); hooks.render();
+    const inp = $(`tr[data-row="${r.key}"] [data-f="name"]`); if (inp) inp.focus();
+  },
   'del-row': b => {
     const k = b.dataset.key; S.draft.rows = S.draft.rows.filter(r => r.key !== k); if (!S.draft.rows.length) S.draft.rows.push(newRow());
     if (S.draftImages.some(im => im.row === k)) { for (const im of S.draftImages) if (im.row === k) im.row = null; saveDraftImages(); toast('Ảnh của dòng vừa xoá đã chuyển thành ảnh chung — bấm ✕ trên ảnh nếu muốn bỏ', ''); }

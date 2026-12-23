@@ -251,3 +251,11 @@ delete from public.sites where code like 'TEST%';
 - **🗑 Xoá PR**: người lập, phòng vật tư, quản lý xoá hẳn PR chưa đặt mua / chưa giao và không nằm trong đề xuất mua (gõ XOA để xác nhận). PR đã đặt hàng dùng *Huỷ phiếu*.
 - **💾 Lưu tạm**: lưu nháp PR (kể cả ảnh) lên hệ thống, mở lại ở mục *PR lưu tạm* trên mọi máy; gửi PR xong bản lưu tạm tự xoá.
 - **Kho → 🏷 Danh mục mã vật tư** (phòng vật tư): ✏ sửa tên (cảnh báo nếu tên mới khác hẳn tên cũ), 🔀 gộp mã trùng (chuyển dòng PR, đề xuất mua, tồn kho, tài sản sang mã giữ lại). Tên / mã cũ luôn được giữ, gõ tên cũ khi đặt hàng vẫn ra mã đang dùng. Migration `022_approval_levels_drafts_merge.sql`.
+
+
+## Kiểm tra PR trước khi gửi, chèn dòng, không tự đổi mã vật tư (v3.16)
+
+- Bấm **Gửi đơn hàng** → màn hình **Kiểm tra PR trước khi gửi** liệt kê mọi dòng. Dòng giống vật tư đã có trong kho phải tự chọn mã đúng hoặc **Giữ đúng tên tôi gõ** (chỉ chọn sẵn khi tên + quy cách trùng hoàn toàn). **← Quay lại sửa** giữ nguyên nội dung đang nhập.
+- Sau khi gửi có nút **✏ Sửa lại PR này** (thu hồi rồi mở lại để sửa, gửi lại thành bản R tiếp theo).
+- Nút **＋** ở mỗi dòng chèn một dòng mới vào phía trên dòng đó.
+- Web luôn gửi `force_new: true` cho dòng chưa có mã: máy chủ không còn tự gán dòng mới sang mã gần giống (trước đây `find_or_create_material` gán khi điểm giống ≥ 0,6, ví dụ "Đá mài" → "Máy mài đá 2 đầu"). Bot / nhập file vẫn dùng cách tìm gần giống như cũ.
