@@ -109,8 +109,16 @@ export function DemoBackend() {
       db.atts.push({ id: uid(), pr_id: pr.id, item_id: item ? item.id : null, delivery_id: null, path: f.path, file_name: f.name, uploaded_by: u.id, created_at: now() });
     }
   }
+  // PR lập hộ: ghi người yêu cầu; trả về true nếu là lập hộ (không tự duyệt) — giống app.apply_requester
+  function applyRequester(u, pr, forId, forName) {
+    let f = forId || null; let n = String(forName || '').trim().slice(0, 120) || null;
+    if (f) { if (!db.profiles.some(x => x.id === f)) fail('Người đặt hàng không có trong danh sách tài khoản'); n = null; if (f === pr.requested_by) f = null; }
+    if ((pr.requested_for || null) !== f || (pr.requested_for_name || null) !== n) { pr.requested_for = f; pr.requested_for_name = n; log(pr.id, null, u.id, 'nguoi_yeu_cau', null, n || (f ? (db.profiles.find(x => x.id === f) || {}).full_name : '')); }
+    return !!n || (!!f && f !== u.id) || !!u.is_bot;
+  }
+  const onBehalf = (u, pr) => !!pr.requested_for_name || (!!pr.requested_for && pr.requested_for !== u.id) || !!u.is_bot;
   function recall(u, pr, reason) {
-    if (!(pr.requested_by === u.id || ['manager', 'admin'].includes(u.role))) fail('Chỉ người đặt hàng hoặc quản lý mới thu hồi được PR');
+    if (!(pr.requested_by === u.id || pr.requested_for === u.id || ['manager', 'admin'].includes(u.role))) fail('Chỉ người đặt hàng hoặc quản lý mới thu hồi được PR');
     if (pr.status === 'thu_hoi') return;
     if (!['cho_duyet', 'tu_choi', 'da_duyet', 'da_dat'].includes(pr.status)) fail('PR đang giao, đã nhận hoặc đã đóng — không thu hồi được, hãy liên hệ phòng vật tư');
     const itemIds = new Set(db.items.filter(i => i.pr_id === pr.id).map(i => i.id));
@@ -265,7 +273,7 @@ export function DemoBackend() {
 
   /* ---------- Dữ liệu mẫu ---------- */
   function seed() {
-    db = { v: 7, aliases: [], drafts: [], workCats: [['XD', 'Kết cấu', 10, true], ['HT', 'Hoàn thiện', 20, true], ['NT', 'Nội thất', 30, true], ['MEP', 'MEP', 40, true], ['K', 'Khác', 999, true], ['CB', 'Công tác chuẩn bị, lán trại, tạm', 900, false]].map(([code, name, sort, active]) => ({ code, name, sort, active })), sites: [], groups: [], subgroups: [], materials: [], profiles: [], stock: [], stockLog: [], assets: [], assetHistory: [],
+    db = { v: 8, aliases: [], drafts: [], workCats: [['XD', 'Kết cấu', 10, true], ['HT', 'Hoàn thiện', 20, true], ['NT', 'Nội thất', 30, true], ['MEP', 'MEP', 40, true], ['K', 'Khác', 999, true], ['CB', 'Công tác chuẩn bị, lán trại, tạm', 900, false]].map(([code, name, sort, active]) => ({ code, name, sort, active })), sites: [], groups: [], subgroups: [], materials: [], profiles: [], stock: [], stockLog: [], assets: [], assetHistory: [],
            prs: [], items: [], deliveries: [], atts: [], blobs: {}, proposals: [], lines: [], links: [], counters: {}, history: [] };
     const t = todayISO();
     db.groups = GROUPS.map(([code, name, kind, track_site, keywords, priority]) => ({ code, name, kind, track_site, keywords, priority, seq: 0, active: true }));
@@ -281,6 +289,7 @@ export function DemoBackend() {
       { id: 'u2', email: 'vattu@demo.vn', full_name: 'Trần Thị Bình', phone: '0902 333 444', role: 'procurement', site_id: null, active: true, approval_level: 'none' },
       { id: 'u4', email: 'quanly@demo.vn', full_name: 'Phạm Thu Hà', phone: '0904 777 888', role: 'manager', site_id: null, active: true, approval_level: 'pm' },
       { id: 'u5', email: 'truongphong@demo.vn', full_name: 'Hoàng Văn Phong', phone: '0905 121 212', role: 'manager', site_id: null, active: true, approval_level: 'truong_phong' },
+      { id: 'u6', email: 'bot@demo.vn', full_name: 'Bot lập hộ', phone: '', role: 'manager', site_id: null, active: true, approval_level: 'pm', is_bot: true },
       { id: 'u3', email: 'admin@demo.vn', full_name: 'Lê Minh Châu', phone: '0903 555 666', role: 'admin', site_id: null, active: true, approval_level: 'none' },
     ];
     const sys = { id: 'u2' };
@@ -357,7 +366,7 @@ export function DemoBackend() {
   }
 
   db = LS.get(KEY.demodb);
-  if (!db || db.v !== 7) db = seed();
+  if (!db || db.v !== 8) db = seed();
   const save = () => { if (!LS.set(KEY.demodb, db)) toast('Bộ nhớ demo trên máy đã đầy — hãy tạo lại dữ liệu demo', 'err'); };
   save();
   const clone = x => JSON.parse(JSON.stringify(x));
@@ -564,13 +573,14 @@ export function DemoBackend() {
       const out = insertItems(u, pr, p.items, 'html');
       attachFiles(u, pr, p.attachments);
       log(pr.id, null, u.id, 'tao_pr', null, 'html');
-      autoApprove(u, pr);
-      return { id: pr.id, pr_no: no, title: pr.title, site: site.code, need_date: pr.need_date, status: pr.status, items: out, images: (p.attachments || []).length };
+      const ob = applyRequester(u, pr, p.requested_for, p.requested_for_name);
+      if (!ob) autoApprove(u, pr);
+      return { on_behalf: ob, id: pr.id, pr_no: no, title: pr.title, site: site.code, need_date: pr.need_date, status: pr.status, items: out, images: (p.attachments || []).length };
     }),
     recallPR: (prNo, reason) => tx(() => { const u = me() || fail('Bạn chưa đăng nhập'); recall(u, findPR(prNo), reason); return null; }),
     updatePR: (prNo, p) => tx(() => {
       const u = me() || fail('Bạn chưa đăng nhập'); const pr = findPR(prNo);
-      if (!(pr.requested_by === u.id || ['manager', 'admin'].includes(u.role))) fail('Chỉ người đặt hàng hoặc quản lý mới sửa được PR');
+      if (!(pr.requested_by === u.id || pr.requested_for === u.id || ['manager', 'admin'].includes(u.role))) fail('Chỉ người đặt hàng hoặc quản lý mới sửa được PR');
       if (['cho_duyet', 'tu_choi'].includes(pr.status)) recall(u, pr, 'sửa PR');
       else if (pr.status !== 'thu_hoi') fail('Hãy thu hồi PR trước khi sửa');
       if (!String(p.delivery_place || '').trim()) fail('Nhập nơi nhận hàng');
@@ -593,8 +603,9 @@ export function DemoBackend() {
       attachFiles(u, pr, p.attachments);
       log(pr.id, null, u.id, 'sua_pr', oldNo, no);
       if (p.under_500 != null) pr.under_500 = !!p.under_500;
-      autoApprove(u, pr);
-      return { id: pr.id, pr_no: no, title: pr.title, site: db.sites.find(x => x.id === pr.site_id).code, need_date: pr.need_date, status: pr.status, items: out, images: (p.attachments || []).length };
+      const ob = 'requested_for' in p || 'requested_for_name' in p ? applyRequester(u, pr, p.requested_for, p.requested_for_name) : onBehalf(u, pr);
+      if (!ob) autoApprove(u, pr);
+      return { on_behalf: ob, id: pr.id, pr_no: no, title: pr.title, site: db.sites.find(x => x.id === pr.site_id).code, need_date: pr.need_date, status: pr.status, items: out, images: (p.attachments || []).length };
     }),
     upsertWorkCategory: w => tx(() => {
       req(['manager', 'admin']);
@@ -685,7 +696,7 @@ export function DemoBackend() {
     }),
     deletePR: p => tx(() => {
       const u = me() || fail('Bạn chưa đăng nhập'); const pr = findPR(p);
-      if (!(pr.requested_by === u.id || ['manager', 'procurement', 'admin'].includes(u.role))) fail('Chỉ người tạo PR, phòng vật tư hoặc quản lý mới xoá được PR');
+      if (!(pr.requested_by === u.id || pr.requested_for === u.id || ['manager', 'procurement', 'admin'].includes(u.role))) fail('Chỉ người tạo PR, phòng vật tư hoặc quản lý mới xoá được PR');
       const itemIds = new Set(db.items.filter(i => i.pr_id === pr.id).map(i => i.id));
       const ds = db.deliveries.filter(d => itemIds.has(d.item_id));
       if (ds.some(d => ['da_dat', 'dang_giao', 'da_ve', 'co_van_de'].includes(d.status))) fail(`PR ${pr.pr_no} đã đặt mua, đang giao hoặc đã nhận hàng — không xoá được. Dùng Huỷ phiếu nếu không cần nữa`);
@@ -755,7 +766,7 @@ export function DemoBackend() {
     }),
     cancelPR: (p, reason) => tx(() => {
       const u = me() || fail('Bạn chưa đăng nhập'); const pr = findPR(p);
-      if (!((pr.requested_by === u.id && ['cho_duyet', 'thu_hoi', 'tu_choi'].includes(pr.status)) || (u.role === 'manager' && ['cho_duyet', 'thu_hoi', 'tu_choi', 'da_duyet', 'da_dat'].includes(pr.status)) || (u.role === 'admin' && !['da_ve', 'huy'].includes(pr.status)))) fail('Không thể huỷ phiếu ở trạng thái hiện tại');
+      if (!(((pr.requested_by === u.id || pr.requested_for === u.id) && ['cho_duyet', 'thu_hoi', 'tu_choi'].includes(pr.status)) || (u.role === 'manager' && ['cho_duyet', 'thu_hoi', 'tu_choi', 'da_duyet', 'da_dat'].includes(pr.status)) || (u.role === 'admin' && !['da_ve', 'huy'].includes(pr.status)))) fail('Không thể huỷ phiếu ở trạng thái hiện tại');
       for (const it of db.items.filter(i => i.pr_id === pr.id)) {
         const ds = db.deliveries.filter(d => d.item_id === it.id);
         for (const d of ds.filter(d => OPEN_ST.includes(d.status))) { d.status = 'huy'; db.links = db.links.filter(l => l.delivery_id !== d.id); }
@@ -834,7 +845,7 @@ export function DemoBackend() {
       const u = me() || fail('Bạn chưa đăng nhập');
       const d = db.deliveries.find(x => x.id === id) || fail('Không tìm thấy đợt giao');
       const it = db.items.find(i => i.id === d.item_id); const pr = db.prs.find(p => p.id === it.pr_id);
-      if (!(pr.requested_by === u.id || ['manager', 'procurement', 'admin'].includes(u.role) || (u.site_id && u.site_id === pr.site_id)))
+      if (!(pr.requested_by === u.id || pr.requested_for === u.id || ['manager', 'procurement', 'admin'].includes(u.role) || (u.site_id && u.site_id === pr.site_id)))
         fail('Chỉ người đặt hàng, người cùng công trường hoặc phòng vật tư mới được xác nhận nhận hàng');
       if (['cho_duyet', 'tu_choi', 'huy'].includes(pr.status)) fail('Phiếu chưa được duyệt hoặc đã huỷ');
       if (!OPEN_ST.includes(d.status)) fail('Đợt này đã được xác nhận hoặc đã huỷ');

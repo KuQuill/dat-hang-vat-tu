@@ -2,7 +2,7 @@
 import { tr } from './i18n.js';
 import { S, ctx, ACT, VIEWS, INPUTS, KEY, LS, IDB, DEMO, CONFIG, hooks, $, $$, esc, norm, uid, todayISO, fmtD, fmtDT, fmtN, parseNum, isNet, debounce,
          toast, modal, confirmBox, ROLE, siteByCode, siteById, siteOptions, groupOptions, matchMaterials, MATCH, khoFree, kindOf, D,
-         filesToImages, pickFiles, uploadImages, MAX_IMG_PER_PR, parsePaste, canOrder, allocText, allocSum, allocCode, parseAllocText, imgTag, loadVisibleImages, selfApproves, approvalLevel, runAction } from './core.js';
+         filesToImages, pickFiles, uploadImages, MAX_IMG_PER_PR, parsePaste, canOrder, allocText, allocSum, allocCode, parseAllocText, imgTag, loadVisibleImages, selfApproves, approvalLevel, runAction, profName } from './core.js';
 
 /* ---------- Nháp ---------- */
 const newRow = () => ({ key: uid(), name: '', spec: '', unit: '', qty: '', note: '', group: '', material_id: null, code: null, force_new: false, alloc: [] });
@@ -101,6 +101,29 @@ Object.assign(ACT, {
   },
 });
 
+/* ---------- Người đặt hàng (PR lập hộ) ---------- */
+const isBot = () => !!(S.profile && S.profile.is_bot);
+const reqProfiles = () => S.profiles.filter(p => p.active !== false && !p.is_bot && p.full_name);
+const reqLabel = p => reqProfiles().filter(x => norm(x.full_name) === norm(p.full_name)).length > 1 ? `${p.full_name} (${p.email})` : p.full_name;
+// '' → chính người đang đăng nhập; trùng tên tài khoản → {id}; còn lại → {name}
+function resolveReq(txt) {
+  const t = String(txt || '').trim(); if (!t) return { self: true };
+  const n = norm(t); const list = reqProfiles();
+  const hit = list.filter(p => norm(reqLabel(p)) === n || norm(p.email || '') === n);
+  const byName = hit.length ? hit : list.filter(p => norm(p.full_name) === n);
+  if (byName.length === 1) return byName[0].id === S.user.id ? { self: true } : { id: byName[0].id, name: byName[0].full_name };
+  if (byName.length > 1) return { ambiguous: true, name: t };
+  return { name: t, noAccount: true };
+}
+const onBehalfDraft = d => { const r = resolveReq(d.req_name); return isBot() || !r.self; };
+function reqHint(d) {
+  const r = resolveReq(d.req_name);
+  if (r.self) return isBot() ? '<span class="late-text">Tài khoản bot phải chọn người đặt hàng (người yêu cầu).</span>'
+    : `<span class="muted">Để trống = chính bạn (${esc(profName(S.user.id))}).</span>`;
+  if (r.ambiguous) return '<span class="late-text">Có nhiều tài khoản cùng tên — chọn trong danh sách gợi ý (kèm email).</span>';
+  return `${r.id ? `<span class="ok-text">✓ Có tài khoản trên web</span>` : '<span class="warn-text">Chưa có tài khoản — ghi theo họ tên</span>'} · <b>PR lập hộ</b>: bạn là người nhập liệu, PR luôn <b>chờ duyệt</b>.`;
+}
+
 /* =====================================================================
    SHEET 2 — ĐẶT HÀNG
    ===================================================================== */
@@ -177,8 +200,10 @@ VIEWS.order = {
           <label class="f full"><span class="req">Nơi nhận hàng</span><input data-h="delivery_place" value="${esc(d.delivery_place)}" placeholder="vd: Kho tạm cổng số 2, dự án SSD"></label>
           <label class="f"><span class="req">Người nhận hàng</span><input data-h="receiver_name" value="${esc(d.receiver_name)}" placeholder="Họ tên người nhận"></label>
           <label class="f"><span class="req">SĐT người nhận</span><input data-h="receiver_phone" value="${esc(d.receiver_phone)}" inputmode="tel" placeholder="vd: 0901 234 567"></label>
+          <label class="f full"><span class="${isBot() ? 'req' : ''}">Người đặt hàng (người yêu cầu)</span><input data-h="req_name" list="dl-req" value="${esc(d.req_name || '')}" autocomplete="off" placeholder="${isBot() ? 'Chọn người yêu cầu hoặc gõ họ tên' : 'Để trống nếu bạn tự đặt; lập hộ thì chọn / gõ tên người yêu cầu'}">
+            <datalist id="dl-req">${reqProfiles().map(p => `<option value="${esc(reqLabel(p))}"></option>`).join('')}</datalist><span class="small" id="req-hint">${reqHint(d)}</span></label>
           <label class="f full">Diễn giải (không bắt buộc)<input data-h="title" value="${esc(d.title)}" maxlength="200" placeholder="vd: Ống cấp nước tầng 3"></label>
-          <label class="f full chk u500"><input type="checkbox" data-h="under_500" ${d.under_500 ? 'checked' : ''}> <span><b>Giá trị dưới 500 USD</b> (tạm tính) — PR có tick: trưởng phòng được duyệt; không tick: cần PM dự án / ban giám đốc duyệt.${selfApproves(d.under_500) ? ' <span class="badge b-blue">⚡ Bạn có quyền duyệt PR này — gửi là tự duyệt</span>' : ''}</span></label>
+          <label class="f full chk u500"><input type="checkbox" data-h="under_500" ${d.under_500 ? 'checked' : ''}> <span><b>Giá trị dưới 500 USD</b> (tạm tính) — PR có tick: trưởng phòng được duyệt; không tick: cần PM dự án / ban giám đốc duyệt.${selfApproves(d.under_500) && !onBehalfDraft(d) ? ' <span class="badge b-blue">⚡ Bạn có quyền duyệt PR này — gửi là tự duyệt</span>' : ''}</span></label>
         </div>
         <div class="prcode mt" id="pr-code">${prCodeHTML()}</div>
         ${isWS() ? `<div class="ws-note mt">🏭 <b>Đặt hàng cho xưởng</b> — mỗi dòng bấm <b>＋ Chọn dự án</b> để chia số lượng cho các dự án sẽ dùng (có thể nhiều dự án). Phần chưa chia được tính là <i>dự phòng xưởng</i>.${allocSummaryHTML()}</div>` : ''}
@@ -286,7 +311,12 @@ INPUTS.push(e => {
   }
   if (t.dataset.h) {
     S.draft[t.dataset.h] = t.type === 'checkbox' ? t.checked : t.value; saveDraft();
-    if (t.dataset.h === 'under_500') { const b = t.closest('label').querySelector('.badge'); const on = selfApproves(t.checked); if (on && !b) t.nextElementSibling.insertAdjacentHTML('beforeend', ' <span class="badge b-blue">⚡ Bạn có quyền duyệt PR này — gửi là tự duyệt</span>'); else if (!on && b) b.remove(); }
+    if (t.dataset.h === 'under_500') { const b = t.closest('label').querySelector('.badge'); const on = selfApproves(t.checked) && !onBehalfDraft(S.draft); if (on && !b) t.nextElementSibling.insertAdjacentHTML('beforeend', ' <span class="badge b-blue">⚡ Bạn có quyền duyệt PR này — gửi là tự duyệt</span>'); else if (!on && b) b.remove(); }
+    if (t.dataset.h === 'req_name') {
+      const h = $('#req-hint'); if (h) h.innerHTML = reqHint(S.draft);
+      const cb = $('[data-h="under_500"]'); if (cb) { const b = cb.closest('label').querySelector('.badge'); const on = selfApproves(cb.checked) && !onBehalfDraft(S.draft);
+        if (on && !b) cb.nextElementSibling.insertAdjacentHTML('beforeend', ' <span class="badge b-blue">⚡ Bạn có quyền duyệt PR này — gửi là tự duyệt</span>'); else if (!on && b) b.remove(); }
+    }
     if (t.dataset.h === 'site_code' && e.type === 'change') hooks.render();
     if (t.dataset.h === 'category') { S.draft.pr_seq = ''; saveDraft(); refreshPrCode(); }
     if (t.dataset.h === 'pr_seq') { const h = $('#pr-seq-hint'); if (h) h.innerHTML = prSeqHint(); }
@@ -350,6 +380,9 @@ async function submitOrder() {
     await modal({ title: 'Đơn hàng chưa đủ thông tin', body: `<ul>${list.map(e => `<li>${esc(e)}</li>`).join('')}</ul>`, actions: [{ label: 'Đã hiểu', value: 'ok', primary: true }] });
     if (list.some(e => e.includes('Sheet 1'))) { S.tab = 'info'; hooks.render(); }
   };
+  const rq = resolveReq(d.req_name);
+  if (rq.self && isBot()) errs.push('Tài khoản bot phải ghi Người đặt hàng (người yêu cầu) — chọn tài khoản hoặc gõ họ tên');
+  if (rq.ambiguous) errs.push(`Người đặt hàng “${rq.name}”: có nhiều tài khoản cùng tên — chọn trong danh sách gợi ý (kèm email)`);
   if (errs.length) return showErrs(errs);
 
   const seqTxt = String(d.pr_seq || '').trim();
@@ -378,7 +411,7 @@ async function submitOrder() {
   const { action: rvAct, data: rvData } = await modal({
     title: d.editing ? `Kiểm tra trước khi gửi lại ${d.editing.pr_no}` : 'Kiểm tra PR trước khi gửi',
     wide: true,
-    body: `<p class="small">Dự án <b>${esc(d.site_code)}</b> · cần ngày <b>${esc(fmtD(d.need_date))}</b> · ${rows.length} dòng${S.draftImages.length ? ` · ${S.draftImages.length} ảnh` : ''}${d.under_500 ? ' · <span class="badge b-green">≤ 500 USD</span>' : ''}</p>
+    body: `<p class="small">👤 Người đặt hàng: <b>${esc(rq.self ? profName(S.user.id) : rq.name)}</b>${rq.self ? '' : ` <span class="muted">(lập hộ — người nhập liệu: ${esc(profName(S.user.id))}; PR sẽ chờ duyệt)</span>`}<br>Dự án <b>${esc(d.site_code)}</b> · cần ngày <b>${esc(fmtD(d.need_date))}</b> · ${rows.length} dòng${S.draftImages.length ? ` · ${S.draftImages.length} ảnh` : ''}${d.under_500 ? ' · <span class="badge b-green">≤ 500 USD</span>' : ''}</p>
       ${picks.length ? `<p class="warn-text small">⚠ ${picks.length} dòng giống vật tư đã có trong kho — chọn mã đúng, hoặc <b>Giữ đúng tên tôi gõ</b> nếu là vật tư khác.</p>` : ''}
       <div class="rv-list">${rv.map(rvLine).join('')}</div>
       <p class="small muted mt">Cần sửa tên, số lượng, thêm / bớt dòng: bấm <b>← Quay lại sửa</b>, nội dung đang nhập được giữ nguyên.</p>`,
@@ -396,6 +429,8 @@ async function submitOrder() {
   const payload = {
     pr_seq: !d.editing && seqTxt ? +seqTxt : null,
     under_500: !!d.under_500,
+    // tự đặt → gửi chính mình (máy chủ bỏ qua nếu trùng người nhập liệu; người yêu cầu sửa PR lập hộ vẫn giữ tên mình)
+    requested_for: rq.self ? S.user.id : (rq.id || null), requested_for_name: !rq.self && !rq.id ? rq.name : null,
     title: d.title.trim(), site_code: d.site_code, category: d.category, need_date: d.need_date, note: d.note, delivery_place: d.delivery_place.trim(), receiver_name: d.receiver_name.trim(), receiver_phone: d.receiver_phone.trim(),
     items: rows.map(r => Object.assign(r.material_id
       ? { material_id: r.material_id, qty: parseNum(r.qty), unit: r.unit.trim() || null, note: r.note.trim() || null }
@@ -419,7 +454,7 @@ async function submitOrder() {
     hooks.render();
     const { action } = await modal({
       title: `✅ Đã ${wasEdit ? 'gửi lại' : 'tạo'} ${res.pr_no} — ${res.status && res.status !== 'cho_duyet' ? 'Đã tự duyệt' : 'Chờ duyệt'}`,
-      body: `${res.status && res.status !== 'cho_duyet' ? '<p class="ok-text">⚡ Bạn có quyền duyệt PR này nên PR đã được duyệt ngay — phòng vật tư xử lý luôn.</p>' : ''}<p>${res.title && res.title !== res.pr_no ? `<b>${esc(res.title)}</b><br>` : ''}Dự án <b>${esc(res.site)}</b> · cần ngày <b>${esc(fmtD(res.need_date))}</b>${res.images ? ` · ${res.images} ảnh` : ''}</p>
+      body: `${res.status && res.status !== 'cho_duyet' ? '<p class="ok-text">⚡ Bạn có quyền duyệt PR này nên PR đã được duyệt ngay — phòng vật tư xử lý luôn.</p>' : ''}${res.on_behalf && !rq.self ? `<p class="small">👤 Lập hộ cho <b>${esc(rq.name)}</b> — PR chờ người yêu cầu kiểm phiếu và cấp có thẩm quyền duyệt.</p>` : ''}<p>${res.title && res.title !== res.pr_no ? `<b>${esc(res.title)}</b><br>` : ''}Dự án <b>${esc(res.site)}</b> · cần ngày <b>${esc(fmtD(res.need_date))}</b>${res.images ? ` · ${res.images} ảnh` : ''}</p>
         <div class="table-wrap"><table><thead><tr><th>#</th><th>Mã</th><th>Vật tư</th><th class="right">SL</th><th>ĐVT</th><th>Kho tổng</th></tr></thead><tbody>
         ${res.items.map(it => { const free = khoFree(it.id); return `<tr><td>${it.line}</td><td class="mono nowrap">${it.created ? '🆕 ' : ''}${esc(it.code)}</td>
           <td>${esc(it.name)}${it.input_name && norm(it.input_name) !== norm(it.name) && !it.created ? `<div class="small muted">bạn gõ: “${esc(it.input_name)}”</div>` : ''}</td>
@@ -483,7 +518,7 @@ async function allocDialog(key) {
   const n = $('.ws-note'); if (n) { const old = $('.ws-note .mt-s'); if (old) old.remove(); n.insertAdjacentHTML('beforeend', allocSummaryHTML()); }
 }
 async function clearDraftAfterSend() {
-  S.draft.rows = [newRow(), newRow(), newRow()]; S.draft.note = ''; S.draft.title = ''; S.draft.pr_seq = ''; nextSeq = { key: '', n: null }; S.draft.editing = null; S.draft.under_500 = false; S.draft.server_id = null; S.draft.server_saved = null; LS.set(KEY.draft, S.draft);
+  S.draft.rows = [newRow(), newRow(), newRow()]; S.draft.note = ''; S.draft.title = ''; S.draft.pr_seq = ''; nextSeq = { key: '', n: null }; S.draft.editing = null; S.draft.under_500 = false; S.draft.req_name = ''; S.draft.server_id = null; S.draft.server_saved = null; LS.set(KEY.draft, S.draft);
   S.draftImages.forEach(im => im._url && URL.revokeObjectURL(im._url)); S.draftImages = []; await IDB.del(KEY.draftImgs);
 }
 
@@ -617,6 +652,8 @@ function loadPRForEdit(prId) {
   S.draft = { title: pr.title && pr.title !== pr.pr_no ? pr.title : '', site_code: site.code || '', category: pr.category || '', need_date: pr.need_date < todayISO() ? '' : pr.need_date,
     delivery_place: pr.delivery_place || '', receiver_name: pr.receiver_name || '', receiver_phone: pr.receiver_phone || '', note: pr.note || '',
     editing: { id: pr.id, pr_no: pr.pr_no, base_no: pr.base_no || pr.pr_no.replace(/\.R\d+$/, ''), revision: pr.revision || 1 },
+    req_name: pr.requested_for ? (() => { const q = S.profiles.find(x => x.id === pr.requested_for); return q ? reqLabel(q) : ''; })() : (pr.requested_for_name || (pr.requested_by !== S.user.id ? profName(pr.requested_by) : '')),
+    under_500: !!pr.under_500,
     rows: its.map(i => { const m = D().mat.get(i.material_id) || {}; return Object.assign(newRow(), { material_id: i.material_id, code: m.code, name: m.name || '', spec: m.spec || '', unit: i.unit, qty: String(i.qty), note: i.note || '',
       alloc: (i.alloc || []).map(a => ({ site: allocCode(a), qty: Number(a.qty) })) }); }) };
   if (!S.draft.rows.length) S.draft.rows = [newRow()];
@@ -675,6 +712,7 @@ Object.assign(ACT, {
     const o = S.outbox.find(x => x.id === b.dataset.id); if (!o) return;
     const p = o.payload;
     S.draft = { title: p.title || '', site_code: p.site_code, category: p.category || '', editing: null, need_date: p.need_date, delivery_place: p.delivery_place || '', receiver_name: p.receiver_name || '', receiver_phone: p.receiver_phone || '', note: p.note || '',
+      req_name: p.requested_for ? profName(p.requested_for) : (p.requested_for_name || ''), under_500: !!p.under_500,
       rows: p.items.map(it => { const r = newRow(); const m = it.material_id && D().mat.get(it.material_id);
         return Object.assign(r, m ? { material_id: m.id, code: m.code, name: m.name, spec: m.spec || '', unit: it.unit || m.unit } : { name: it.name || '', spec: it.spec || '', unit: it.unit || '', group: it.group || '', force_new: !!it.force_new },
           { qty: String(it.qty ?? ''), note: it.note || '', alloc: it.alloc || [] }); }) };

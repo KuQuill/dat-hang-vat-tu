@@ -1,10 +1,10 @@
 // Sheet 3 — Theo dõi đơn hàng & nhận hàng
 import { isMgr, allocText, allocCode, S, ctx, ACT, VIEWS, INPUTS, hooks, $, $$, esc, norm, todayISO, addDays, vnDate, fmtD, fmtDT, fmtN, numInput, parseNum, round6, debounce,
          toast, modal, runAction, PR_ST, IT_ST, COND, ISSUES, RESOLUTION, PP_ST, OPEN_ST, ACTIVE_PR, badge, siteById, siteOptions, profName,
-         isStaff, procOpen, canApprove, approveBlock, approvalLevel, D, kindOf, khoFree, stockFree, assetBusy, loadVisibleImages, imgTag, pickFiles, filesToImages, uploadImages, exportRows, exportBook, linkify } from './core.js';
+         isStaff, procOpen, canApprove, approveBlock, approvalLevel, D, kindOf, khoFree, stockFree, assetBusy, loadVisibleImages, imgTag, pickFiles, filesToImages, uploadImages, exportRows, exportBook, linkify, prRequester, prEnteredBy, prRequesterKey, isPrOwner } from './core.js';
 
 const CLOSED = ['da_ve', 'co_van_de', 'huy'];
-const canConfirm = pr => !!S.profile && (pr.requested_by === S.user.id || isStaff() || isMgr() || (S.profile.site_id && S.profile.site_id === pr.site_id));
+const canConfirm = pr => !!S.profile && (isPrOwner(pr) || isStaff() || isMgr() || (S.profile.site_id && S.profile.site_id === pr.site_id));
 
 /* ---------- Gộp dữ liệu PR ---------- */
 export function enrich() {
@@ -40,7 +40,7 @@ export function enrich() {
     const site = siteById(pr.site_id) || {};
     const allocIds = new Set(); for (const i of its) for (const a of (i.alloc || [])) allocIds.add(a.site_id);
     const allocCodes = [...allocIds].map(id => (siteById(id) || {}).code || '?').sort();
-    return { ...pr, its, allocIds, allocCodes, workshop: !!site.is_workshop, atts: attBy.get(pr.id) || [], site_code: site.code || '?', site_name: site.name || '', requester: profName(pr.requested_by),
+    return { ...pr, its, allocIds, allocCodes, workshop: !!site.is_workshop, atts: attBy.get(pr.id) || [], site_code: site.code || '?', site_name: site.name || '', requester: prRequester(pr), entered_by: prEnteredBy(pr), req_key: prRequesterKey(pr),
              done: live.filter(i => i.status === 'da_ve').length, total: live.length,
              issues: its.filter(i => i.status === 'co_van_de').length,
              toReceive: its.reduce((n, i) => n + i.batches.filter(b => b.status === 'dang_giao').length, 0),
@@ -55,10 +55,10 @@ function applyFilters(list) {
     if (f.status && p.status !== f.status) return false;
     if (f.from && p.created_date < f.from) return false;
     if (f.to && p.created_date > f.to) return false;
-    if (f.mine && p.requested_by !== S.user.id && !(S.profile.site_id && (p.site_id === S.profile.site_id || p.allocIds.has(S.profile.site_id)))) return false;
+    if (f.mine && !isPrOwner(p) && !(S.profile.site_id && (p.site_id === S.profile.site_id || p.allocIds.has(S.profile.site_id)))) return false;
     if (f.late && !p.late) return false;
     if (f.cat && p.category !== f.cat) return false;
-    if (f.req && p.requested_by !== f.req) return false;
+    if (f.req && p.req_key !== f.req) return false;
     if (f.buy && !p.buy) return false;
     if (f.bot && p.approved_via !== 'bot') return false;
     if (f.kpi === 'pending' && p.status !== 'cho_duyet') return false;
@@ -177,8 +177,8 @@ function sortPRs(list) {
   });
 }
 function requesterOptions(sel) {
-  const ids = [...new Set(S.prs.map(p => p.requested_by).filter(Boolean))];
-  const opts = ids.map(id => [id, profName(id)]).sort((a, b) => natCmp(a[1], b[1]));
+  const m = new Map(); for (const p of S.prs) { const k = prRequesterKey(p); if (k && !m.has(k)) m.set(k, prRequester(p)); }
+  const opts = [...m].sort((a, b) => natCmp(a[1], b[1]));
   return `<option value="">Tất cả người đặt</option>${opts.map(([id, n]) => `<option value="${esc(id)}" ${sel === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}`;
 }
 function catFilterOptions(sel) {
@@ -301,7 +301,7 @@ function prRowHTML(p) {
       <td><div class="mono nowrap"><b>${esc(p.pr_no)}</b>${p.atts.length ? ` <span class="muted small" title="Có ảnh">📷${p.atts.length}</span>` : ''}</div>${p.title && p.title !== p.pr_no ? `<div class="pr-title" title="${esc(p.title)}">${esc(p.title)}</div>` : ''}${flags ? `<div>${flags}</div>` : ''}</td>
       <td class="nowrap">${esc(fmtD(p.created_date))}</td>
       <td class="nowrap" title="${esc(p.site_name)}">${esc(p.site_code)}</td>
-      <td>${esc(p.requester)}</td>
+      <td>${esc(p.requester)}${p.entered_by ? `<div class="small muted" title="Người nhập liệu">✍ ${esc(p.entered_by)}</div>` : ''}</td>
       <td class="nowrap ${p.late && p.need_date < todayISO() ? 'late-text' : ''}">${esc(fmtD(p.need_date))}</td>
       <td class="nowrap"><div class="small">${p.done}/${p.total} dòng nhận đủ${p.issues ? ` · <span class="late-text">${p.issues} có vấn đề</span>` : ''}</div><div class="progress"><i style="width:${pct}%"></i></div></td>
       <td class="nowrap ${p.late ? 'late-text' : ''}">${eta}${p.late ? ' ⚠' : ''}</td>
@@ -378,7 +378,7 @@ function prDetailHTML(p) {
   // PR chờ duyệt mà phòng vật tư đã bấm "Xử lý trước khi duyệt" → mở khoá chia đợt / đặt hàng như PR đã duyệt
   const early = p.status === 'cho_duyet' && !!p.early_at;
   const editable = staff && (['da_duyet', 'da_dat', 'dang_giao', 'co_van_de', 'da_ve'].includes(p.status) || early);
-  const owner = p.requested_by === S.user.id;
+  const owner = isPrOwner(p);
   const started = p.its.some(i => i.batches.some(b => ['da_dat', 'dang_giao', 'da_ve', 'co_van_de'].includes(b.status)));
   const inProposal = p.its.some(i => i.batches.some(b => D().link.has(b.id)));
   const canDelete = (owner || staff || isMgr()) && p.status !== 'da_ve' && !started && !inProposal;
@@ -387,7 +387,7 @@ function prDetailHTML(p) {
     || (S.profile.role === 'admin' && !['da_ve', 'huy'].includes(p.status));
   const canRecall = (owner || mgr) && ['cho_duyet', 'tu_choi', 'da_duyet', 'da_dat'].includes(p.status)
     && !p.its.some(i => i.batches.some(b => ['dang_giao', 'da_ve', 'co_van_de'].includes(b.status)));
-  const canAddImg = p.requested_by === S.user.id || staff || mgr || (S.profile.site_id && S.profile.site_id === p.site_id);
+  const canAddImg = isPrOwner(p) || staff || mgr || (S.profile.site_id && S.profile.site_id === p.site_id);
   const conf = canConfirm(p) && !['cho_duyet', 'tu_choi', 'huy'].includes(p.status);
   const bOpts = sel => OPEN_ST.map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${IT_ST[k][0]}</option>`).join('');
   const lineOfItem = new Map(p.its.map(i => [i.id, i.line_no]));
@@ -445,7 +445,7 @@ function prDetailHTML(p) {
   }).join('');
 
   return `<div class="toolbar mb">
-      <div><b class="mono">${esc(p.pr_no)}</b>${p.title && p.title !== p.pr_no ? ` — <b>${esc(p.title)}</b>` : ''}<div class="small muted">${p.delivery_place ? `📍 Nơi nhận: ${esc(p.delivery_place)}${p.receiver_name ? ` — ${esc(p.receiver_name)}${p.receiver_phone ? ' ' + esc(p.receiver_phone) : ''}` : ''} · ` : ''}${p.note ? `📝 ${linkify(p.note)} · ` : ''}Nguồn: ${p.source === 'bot' ? 'Bot Telegram' : 'Web app'}
+      <div><b class="mono">${esc(p.pr_no)}</b>${p.title && p.title !== p.pr_no ? ` — <b>${esc(p.title)}</b>` : ''}<div class="small muted">${p.delivery_place ? `📍 Nơi nhận: ${esc(p.delivery_place)}${p.receiver_name ? ` — ${esc(p.receiver_name)}${p.receiver_phone ? ' ' + esc(p.receiver_phone) : ''}` : ''} · ` : ''}${p.note ? `📝 ${linkify(p.note)} · ` : ''}👤 Người đặt hàng: ${esc(p.requester)}${p.entered_by ? ` (lập hộ, người nhập liệu: ${esc(p.entered_by)})` : ''} · Nguồn: ${p.source === 'bot' ? 'Bot Telegram' : 'Web app'}
         ${p.under_500 ? ' · <span class="badge b-green" title="Người lập PR tick: giá trị tạm tính dưới 500 USD — trưởng phòng được duyệt">≤ 500 USD</span>' : ''}
         ${early ? ` · <span class="badge b-amber" title="Phòng vật tư đã bắt đầu đặt hàng khi PR chưa duyệt">🛒 Xử lý trước duyệt — ${esc(profName(p.early_by))} ${esc(fmtDT(p.early_at))}</span>` : ''}
         ${p.approved_by && p.approved_via === 'auto' ? ` · <span class="badge b-blue" title="Người lập PR có quyền duyệt PR này nên PR được duyệt ngay khi gửi">⚡ Tự duyệt</span> bởi ${esc(profName(p.approved_by))} lúc ${esc(fmtDT(p.approved_at))}`
@@ -718,7 +718,7 @@ Object.assign(ACT, {
     for (const p of sortPRs(applyFilters(enrich()))) for (const i of p.its) {
       const bs = i.batches.length ? i.batches : [null];
       bs.forEach(b => rows.push({
-        'Số PR': p.pr_no, 'Tên PR': p.title, 'Ngày tạo': fmtD(p.created_date), 'Công trường': p.site_code, 'Người đặt': p.requester, 'Ngày cần': fmtD(p.need_date),
+        'Số PR': p.pr_no, 'Tên PR': p.title, 'Ngày tạo': fmtD(p.created_date), 'Công trường': p.site_code, 'Người đặt': p.requester, 'Người nhập liệu': p.entered_by || '', 'Ngày cần': fmtD(p.need_date),
         'Trạng thái PR': (PR_ST[p.status] || [p.status])[0], 'Dòng': i.line_no, 'Mã VT': i.code, 'Vật tư': i.name, 'Quy cách': i.spec, 'SL đặt': Number(i.qty), 'ĐVT': i.unit, 'Dùng cho dự án': allocText(i.alloc, i.qty),
         'Đợt': b ? b.batch_no : '', 'SL đợt': b ? Number(b.qty) : '', 'Nguồn': b ? (b.source === 'kho' ? 'Kho tổng' : 'Mua mới') : '',
         'NCC': (b ? b.supplier : i.supplier) || '', 'Số PO': (b ? b.po_no : i.po_no) || '', 'Ngày về dự kiến': fmtD(b ? b.eta : i.eta),

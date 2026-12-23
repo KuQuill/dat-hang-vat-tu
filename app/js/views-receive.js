@@ -2,12 +2,12 @@
 // Liệt kê các đợt hàng đang giao tới, mỗi đợt 1 thẻ: bấm "✔ Nhận đủ" là xong (1 bước xác nhận, chụp ảnh tuỳ chọn);
 // thiếu / thừa / sai / hỏng thì bấm "⚠ Có vấn đề" (hộp thoại đầy đủ như ở Theo dõi). Nhận đủ cả phiếu bằng 1 nút.
 import { S, ACT, VIEWS, INPUTS, ctx, $, esc, fmtD, fmtN, todayISO, toast, modal, runAction, OPEN_ST, isStaff, isMgr, siteOptions,
-         pickFiles, filesToImages, uploadImages, hooks } from './core.js';
+         pickFiles, filesToImages, uploadImages, hooks, isPrOwner } from './core.js';
 import { enrich, receiveDialog } from './views-track.js';
 
 const BLOCKED = ['cho_duyet', 'tu_choi', 'huy'];
 const wide = () => isStaff() || isMgr();
-const canConf = p => p.requested_by === S.user.id || wide() || (S.profile.site_id && S.profile.site_id === p.site_id);
+const canConf = p => isPrOwner(p) || wide() || (S.profile.site_id && S.profile.site_id === p.site_id);
 
 /** Các đợt người dùng có thể xác nhận: now = đang giao tới, later = chưa báo giao (hàng tới sớm vẫn nhận được) */
 export function receivable(siteCode) {

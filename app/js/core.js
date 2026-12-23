@@ -108,6 +108,12 @@ export const siteById = id => S.sites.find(s => s.id === id);
 export const siteByCode = c => S.sites.find(s => s.code.toUpperCase() === String(c || '').toUpperCase());
 export const locLabel = siteId => { if (!siteId) return 'Kho tổng'; const s = siteById(siteId); return s ? `${s.code} — ${s.name}` : '?'; };
 export const profName = id => { const p = S.profiles.find(x => x.id === id); return p ? (p.full_name || p.email) : ''; };
+// PR lập hộ: người yêu cầu (người đặt hàng) khác tài khoản nhập liệu (requested_by)
+export const prOnBehalf = pr => !!(pr && (pr.requested_for || pr.requested_for_name));
+export const prRequester = pr => (pr.requested_for ? profName(pr.requested_for) : pr.requested_for_name) || profName(pr.requested_by);
+export const prEnteredBy = pr => prOnBehalf(pr) ? profName(pr.requested_by) : '';
+export const prRequesterKey = pr => pr.requested_for || (pr.requested_for_name ? 'n:' + norm(pr.requested_for_name) : pr.requested_by);
+export const isPrOwner = pr => !!(pr && S.user && (pr.requested_by === S.user.id || pr.requested_for === S.user.id));
 export const isStaff = () => !!(S.profile && ['procurement', 'admin'].includes(S.profile.role));
 export const isAdmin = () => !!(S.profile && S.profile.role === 'admin');
 export const isPurch = isStaff;   // Thu mua đã gộp vào Phòng vật tư

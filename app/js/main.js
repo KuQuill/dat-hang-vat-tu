@@ -160,7 +160,8 @@ function viewLogin() {
       <button class="btn" data-act="demo-login" data-email="site@demo.vn">👷 Người ở công trường LA01 (site@demo.vn)</button>
       <button class="btn" data-act="demo-login" data-email="vattu@demo.vn">📦 Phòng vật tư (vattu@demo.vn)</button>
       <button class="btn" data-act="demo-login" data-email="quanly@demo.vn">🧭 Quản lý (quanly@demo.vn)</button>
-      <button class="btn" data-act="demo-login" data-email="admin@demo.vn">🛠 Quản trị (admin@demo.vn)</button></div>` : ''}
+      <button class="btn" data-act="demo-login" data-email="admin@demo.vn">🛠 Quản trị (admin@demo.vn)</button>
+      <button class="btn" data-act="demo-login" data-email="bot@demo.vn">🤖 Bot lập hộ (bot@demo.vn)</button></div>` : ''}
   </div>`;
 }
 async function doLogin(email, pw) {

@@ -259,3 +259,11 @@ delete from public.sites where code like 'TEST%';
 - Sau khi gửi có nút **✏ Sửa lại PR này** (thu hồi rồi mở lại để sửa, gửi lại thành bản R tiếp theo).
 - Nút **＋** ở mỗi dòng chèn một dòng mới vào phía trên dòng đó.
 - Web luôn gửi `force_new: true` cho dòng chưa có mã: máy chủ không còn tự gán dòng mới sang mã gần giống (trước đây `find_or_create_material` gán khi điểm giống ≥ 0,6, ví dụ "Đá mài" → "Máy mài đá 2 đầu"). Từ v3.16.1 (migration 023) máy chủ cũng không gán gần giống cho bot, nhập tồn từ file / dán Excel, nhập tài sản hàng loạt: chỉ dùng mã có sẵn khi tên + quy cách trùng hẳn (không phân biệt dấu, hoa/thường), trùng tên cũ của mã đã đổi tên / gộp, hoặc không ghi quy cách và đúng một mã cùng tên. Còn lại tạo mã mới — mã trùng gộp ở Danh mục mã vật tư.
+
+
+## PR lập hộ — người đặt hàng khác người nhập liệu (v3.17)
+
+- Form lập PR có ô **Người đặt hàng (người yêu cầu)**: chọn tài khoản trong gợi ý, hoặc gõ họ tên nếu người yêu cầu chưa có tài khoản. Để trống = chính người đang đăng nhập.
+- `purchase_requests.requested_by` là tài khoản nhập liệu; `requested_for` (tài khoản) / `requested_for_name` (họ tên) là người yêu cầu. Mục "Người đề nghị" và ô ký "Người đặt hàng" trên phiếu PDF, cột Người đặt ở Theo dõi, `track_pr` và thông báo duyệt dùng người yêu cầu; phiếu có thêm dòng "Người nhập liệu".
+- PR lập hộ (người gửi không phải người yêu cầu) **không tự duyệt**, luôn ở Chờ duyệt. Tài khoản đánh dấu `profiles.is_bot` không bao giờ tự duyệt PR nó gửi và bắt buộc ghi người đặt hàng. Đánh dấu bot bằng SQL: `update profiles set is_bot = true where email = '…'`.
+- Người yêu cầu có tài khoản được thu hồi / sửa / huỷ / xoá / thêm ảnh / xác nhận nhận hàng như người tạo PR. Migration 024.

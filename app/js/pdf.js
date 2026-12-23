@@ -1,5 +1,5 @@
 // Xuất PDF phiếu đề nghị cấp vật tư (A4, có ô ký) để ký và gửi lên nhóm
-import { S, ctx, CONFIG, D, ACT, esc, fmtD, fmtDT, fmtN, siteById, profName, PR_ST, toast, vnDate, allocText, allocCode, linkify } from './core.js';
+import { S, ctx, CONFIG, D, ACT, esc, fmtD, fmtDT, fmtN, siteById, profName, prRequester, prEnteredBy, PR_ST, toast, vnDate, allocText, allocCode, linkify } from './core.js';
 
 let lib = null;
 const loadLib = () => lib || (lib = new Promise((res, rej) => {
@@ -18,11 +18,12 @@ export function docHTML(pr, imgs = []) {
   const dd = D(); const site = siteById(pr.site_id) || {};
   const wc = (S.workCats || []).find(w => w.code === pr.category);
   const its = S.items.filter(i => i.pr_id === pr.id).sort((a, b) => a.line_no - b.line_no);
-  const requester = profName(pr.requested_by);
+  const requester = prRequester(pr); const entered = prEnteredBy(pr);
   const info = [
     ['Dự án / công trường', `${esc(site.code || '')} — ${esc(site.name || '')}`],
     ['Hạng mục thi công', wc ? `${esc(wc.code)} — ${esc(wc.name)}` : esc(pr.category || '')],
     ['Người đề nghị', esc(requester)],
+    ...(entered ? [['Người nhập liệu', `${esc(entered)} <i>(lập hộ)</i>`]] : []),
     ['Ngày cần có hàng', `<b>${esc(fmtD(pr.need_date))}</b>`],
     ['Nơi nhận hàng', esc(pr.delivery_place || '')],
     ['Người nhận hàng', `${esc(pr.receiver_name || '')}${pr.receiver_phone ? ' — SĐT: ' + esc(pr.receiver_phone) : ''}`],

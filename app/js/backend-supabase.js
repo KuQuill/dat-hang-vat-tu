@@ -38,7 +38,7 @@ export function SupaBackend() {
         all('work_categories', '*', q => q.order('sort')),
         all('materials', 'id,code,name,spec,unit,group_code,subgroup_id,image_path,is_new,active,name_en,spec_en,thickness,kind,coat_code,merged_into', q => q.order('code'), 2),
         all('material_aliases', '*', q => q.order('changed_at')),
-        all('profiles', 'id,email,full_name,phone,role,site_id,active,approval_level', q => q.order('full_name')),
+        all('profiles', 'id,email,full_name,phone,role,site_id,active,approval_level,is_bot', q => q.order('full_name')),
         all('stock', '*', q => q.order('id'), 2),
         all('assets', '*', q => q.order('asset_code')),
         all('purchase_proposals', '*', q => q.order('created_at', { ascending: false })),
@@ -99,11 +99,13 @@ export function SupaBackend() {
 
     createPR: p => rpc('create_pr', { p_site_code: p.site_code, p_category: p.category, p_need_date: p.need_date, p_items: p.items, p_title: p.title || null,
                                       p_note: p.note || null, p_delivery_place: p.delivery_place || null, p_attachments: p.attachments || null,
-                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null, p_seq: p.pr_seq || null, p_under_500: !!p.under_500 }),
+                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null, p_seq: p.pr_seq || null, p_under_500: !!p.under_500,
+                                      p_requested_for: p.requested_for || null, p_requested_for_name: p.requested_for_name || null }),
     prNextSeq: (site, cat) => rpc('pr_next_seq', { p_site_code: site, p_category: cat }),
     updatePR: (pr, p) => rpc('update_pr', { p_pr: pr, p_need_date: p.need_date, p_items: p.items, p_title: p.title || null,
                                       p_note: p.note || null, p_delivery_place: p.delivery_place || null, p_attachments: p.attachments || null,
-                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null, p_keep: p.keep || null, p_under_500: !!p.under_500 }),
+                                      p_receiver_name: p.receiver_name || null, p_receiver_phone: p.receiver_phone || null, p_keep: p.keep || null, p_under_500: !!p.under_500,
+                                      p_set_requester: true, p_requested_for: p.requested_for || null, p_requested_for_name: p.requested_for_name || null }),
     upsertWorkCategory: w => rpc('upsert_work_category', { p_code: w.code, p_name: w.name, p_sort: w.sort ?? 100, p_active: w.active !== false }),
     recallPR: (pr, reason) => rpc('recall_pr', { p_pr: pr, p_reason: reason || null }),
     setTranslations: (items, force = false) => rpc('set_translations', { p_items: items, p_force: force }),
@@ -161,7 +163,7 @@ export function SupaBackend() {
     // Trang /congnhan: chỉ cần dự án + tài khoản (không tải PR / kho)
     async basics() {
       const [sites, profiles] = await Promise.all([all('sites', '*', q => q.order('code')),
-        all('profiles', 'id,email,full_name,phone,role,site_id,active,approval_level', q => q.order('full_name'))]);
+        all('profiles', 'id,email,full_name,phone,role,site_id,active,approval_level,is_bot', q => q.order('full_name'))]);
       return { sites, profiles };
     },
     listWorkers: () => all('workers', '*', q => q.order('code')),
